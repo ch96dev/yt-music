@@ -1,0 +1,45 @@
+{
+  "name": "yt-music-player",
+  "productName": "YT Music Player",
+  "version": "0.2.3",
+  "description": "YT Music Player desktop app for YouTube Music",
+  "author": "YT Music Player",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "dist/src/main.js",
+  "scripts": {
+    "compile": "tsc && node scripts/build-preloads.cjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run compile && node --test dist/tests/*.test.js",
+    "start": "npm run compile && electron-forge start",
+    "package": "npm run compile && electron-forge package --platform=win32 --arch=x64",
+    "make": "npm run compile && node scripts/prepare-installer.cjs && node scripts/make-windows.cjs",
+    "smoke": "npm run compile && electron scripts/smoke.cjs",
+    "smoke:startup": "npm run compile && electron scripts/startup-smoke.cjs",
+    "smoke:pip": "npm run compile && electron scripts/pip-smoke.cjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "smoke:chrome": "npm run compile && electron scripts/chrome-smoke.cjs"
+  },
+  "devDependencies": {
+    "@electron-forge/cli": "8.0.1",
+    "@electron-forge/maker-squirrel": "8.0.1",
+    "@types/node": "^24.0.0",
+    "electron": "45.1.0",
+    "electron-winstaller": "5.4.3",
+    "esbuild": "0.28.2",
+    "prettier": "3.9.10",
+    "typescript": "~5.9.3"
+  },
+  "config": {
+    "forge": "./forge.config.cjs"
+  },
+  "dependencies": {
+    "electron-squirrel-startup": "1.0.1"
+  },
+  "allowScripts": {
+    "electron": true,
+    "electron-winstaller": false,
+    "esbuild": true
+  }
+}

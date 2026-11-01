@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src https://*.ytimg.com https://*.googleusercontent.com https://*.ggpht.com; script-src 'none'; connect-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>YT Music Player — PiP</title>
+    <link rel="stylesheet" href="pip.css" />
+  </head>
+  <body>
+    <header>
+      <span class="brand">
+        ♫
+        <span>YT MUSIC PLAYER</span>
+        <small>PiP</small>
+      </span>
+      <div class="window-actions">
+        <button id="restore" title="원본 창 열기" aria-label="원본 창 열기">↗</button>
+        <button id="close" title="PiP 닫기 — 음악은 계속 재생됩니다" aria-label="PiP 닫기">
+          ×
+        </button>
+      </div>
+    </header>
+    <main>
+      <div class="track">
+        <div class="artwork">
+          <span aria-hidden="true">♫</span>
+          <img id="cover" alt="앨범 이미지" referrerpolicy="no-referrer" hidden />
+        </div>
+        <div class="metadata">
+          <div id="title">YT Music Player</div>
+          <div id="artist">원본 창에서 음악을 선택하세요</div>
+          <div id="status" role="status">재생 대기</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="previous" aria-label="이전 곡" title="이전 곡" disabled>⏮</button>
+        <button id="toggle" aria-label="재생" title="재생" data-playing="false" disabled>
+          <svg class="playback-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <!-- Both shapes have their visual center at (12, 12). -->
+            <polygon class="play-icon" points="7,3 22,12 7,21" />
+            <g class="pause-icon">
+              <rect x="6" y="3" width="4" height="18" />
+              <rect x="14" y="3" width="4" height="18" />
+            </g>
+          </svg>
+        </button>
+        <button id="next" aria-label="다음 곡" title="다음 곡" disabled>⏭</button>
+      </div>
+      <div id="volume-row">
+        <label for="volume" aria-label="음량">♪</label>
+        <input
+          id="volume"
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value="0"
+          aria-label="음량"
+          disabled
+        />
+        <output id="volume-value" for="volume">0%</output>
+      </div>
+      <div id="notice" role="status" aria-live="polite"></div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>YT Music Player</title>
+    <link rel="stylesheet" href="chrome.css" />
+  </head>
+  <body>
+    <header id="titlebar">
+      <img src="app.png" width="16" height="16" alt="" draggable="false" />
+      <span id="app-name">YT Music Player</span>
+    </header>
+    <nav id="menubar" role="menubar" aria-label="앱 메뉴"></nav>
+    <div id="menu-scrim" hidden></div>
+    <div id="menu-popup" role="menu" hidden></div>
+  </body>
+</html>

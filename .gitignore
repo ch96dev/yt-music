@@ -1,0 +1,18 @@
+node_modules/
+dist/
+out/
+.cache/
+artifacts/
+*.log
+
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+__pycache__/
