@@ -12,9 +12,16 @@ test('only named playback commands and finite, bounded volumes cross IPC', () =>
     { type: 'volume', value: -1 },
     { type: 'volume', value: 101 },
     { type: 'volume', value: '50' },
+    { type: 'volume-step', delta: NaN },
+    { type: 'volume-step', delta: 500 },
+    { type: 'volume-step', delta: '5' },
   ]) {
     assert.equal(parseCommand(raw), undefined);
   }
+  assert.deepEqual(parseCommand({ type: 'volume-step', delta: -5 }), {
+    type: 'volume-step',
+    delta: -5,
+  });
   assert.deepEqual(parseCommand({ type: 'toggle', unrelated: 'discarded' }), { type: 'toggle' });
   for (const value of [0, 50, 100])
     assert.deepEqual(parseCommand({ type: 'volume', value }), { type: 'volume', value });

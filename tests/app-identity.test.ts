@@ -30,6 +30,7 @@ test('renaming the app retains the existing profile before requesting its instan
     readFileSync(path.join(__dirname, '../src/main.js'), 'utf8'),
     {
       exports: {},
+      process: { platform: 'win32', argv: [] },
       require: (module: string) => {
         if (module === 'electron') return { app };
         if (module === 'electron-squirrel-startup') return false;
@@ -42,6 +43,7 @@ test('renaming the app retains the existing profile before requesting its instan
         if (module === 'node:path') return path;
         if (module === './app-identity') return identity;
         if (module === './desktop-app') return {};
+        if (module === './main/login-item') return {};
         throw new Error('Unexpected bootstrap import: ' + module);
       },
     },

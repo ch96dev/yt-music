@@ -18,6 +18,7 @@ export function createTray(
         { label: '창 복원', click: actions.restore },
         { label: '트레이로 숨기기', click: actions.hide },
         { label: 'PiP 미니 플레이어', click: actions.openPip },
+        { label: '설정', click: actions.openSettings },
         { type: 'separator' },
         { label: '앱 종료', click: actions.quit },
       ]),

@@ -21,6 +21,7 @@ test('all bundled preloads initialize with only the sandbox-supported Electron i
   loadPreload('preload.js');
   loadPreload('pip-preload.js');
   loadPreload('chrome-preload.js');
+  loadPreload('settings-preload.js');
 });
 
 test('bundled player command runs after serialization without its preload scope', async () => {
@@ -47,4 +48,28 @@ test('bundled player command runs after serialization without its preload scope'
   assert.equal(media.muted, false);
   assert.equal(normalSlider.value, '1');
   assert.equal(expandedSlider.value, '5');
+});
+
+test('relative volume commands use actual gain, unmute and clamp repeated steps', async () => {
+  const command = loadPreload('preload.js').runPlayerCommand as Function;
+  const media = { currentSrc: 'fixture.wav', error: null, volume: 0.8, muted: true };
+  const page = {
+    document: {
+      querySelector: (selector: string) => (selector === '#movie_player' ? null : media),
+      querySelectorAll: () => [],
+    },
+  };
+  const step = (delta: number) =>
+    runInNewContext(`(${command.toString()})({ type: 'volume-step', delta: ${delta} })`, page, {
+      timeout: 1000,
+    });
+  await step(5);
+  assert.equal(media.volume, 0.05);
+  assert.equal(media.muted, false);
+  await step(5);
+  assert.equal(media.volume, 0.1);
+  for (let index = 0; index < 25; index++) await step(5);
+  assert.equal(media.volume, 1);
+  for (let index = 0; index < 25; index++) await step(-5);
+  assert.equal(media.volume, 0);
 });

@@ -8,16 +8,14 @@ import {
   type WebContentsView,
 } from 'electron';
 import { CHROME_FILE, CHROME_URL } from '../app-paths';
+import { createCommands, TITLE_ACTIONS } from '../window-chrome/commands';
 import { chromeLayout } from '../window-chrome/layout';
-import { createMenuModel, type MenuGroup } from '../window-chrome/menu-model';
-import { menuMnemonic, shortcutAction } from '../window-chrome/shortcuts';
+import { shortcutAction } from '../window-chrome/shortcuts';
 import { CHROME_THEME } from '../window-chrome/theme';
 import type { ChromeState } from '../window-chrome/state';
 
 export class WindowChrome {
-  readonly menus: MenuGroup[];
-  private menuOpen = false;
-  private altPressedAlone = false;
+  readonly commands;
 
   constructor(
     private readonly win: BrowserWindow,
@@ -26,7 +24,7 @@ export class WindowChrome {
     private readonly actions: Record<string, () => void>,
     canHide: boolean,
   ) {
-    this.menus = createMenuModel(canHide);
+    this.commands = createCommands(canHide);
     Menu.setApplicationMenu(null);
     this.watchMessages();
     this.watchKeyboard(serviceView.webContents);
@@ -35,13 +33,10 @@ export class WindowChrome {
     chromeView.webContents.on('will-navigate', (event) => event.preventDefault());
     chromeView.webContents.on('will-redirect', (event) => event.preventDefault());
     win.on('resize', () => this.layout());
-    win.on('enter-full-screen', () => this.update());
-    win.on('leave-full-screen', () => this.update());
+    win.on('enter-full-screen', () => this.publish());
+    win.on('leave-full-screen', () => this.publish());
     win.on('focus', () => this.publish());
-    win.on('blur', () => {
-      this.closeMenu();
-      this.publish();
-    });
+    win.on('blur', () => this.publish());
     this.layout();
   }
 
@@ -51,13 +46,10 @@ export class WindowChrome {
   }
 
   execute(id: string): void {
-    const item = this.menus
-      .flatMap((menu) => menu.items)
-      .find((item) => 'id' in item && item.id === id);
-    if (!item || !('id' in item) || item.enabled === false) return;
-    this.closeMenu();
+    const command = this.commands.find((command) => command.id === id);
+    if (!command || command.enabled === false) return;
     this.serviceView.webContents.focus();
-    this.actions[item.id]?.();
+    this.actions[id]?.();
   }
 
   private fromChrome(event: IpcMainEvent): boolean {
@@ -74,43 +66,34 @@ export class WindowChrome {
     const ready = (event: IpcMainEvent) => {
       if (this.fromChrome(event)) this.publish();
     };
-    const menuOpen = (event: IpcMainEvent, open: unknown) => {
-      if (!this.fromChrome(event) || typeof open !== 'boolean') return;
-      this.menuOpen = open;
-      this.layout();
-      if (!open) this.serviceView.webContents.focus();
-    };
     const command = (event: IpcMainEvent, id: unknown) => {
-      if (this.fromChrome(event) && typeof id === 'string') this.execute(id);
+      if (
+        this.fromChrome(event) &&
+        typeof id === 'string' &&
+        TITLE_ACTIONS.some((action) => action === id)
+      )
+        this.execute(id);
+    };
+    const focusService = (event: IpcMainEvent) => {
+      if (this.fromChrome(event)) this.serviceView.webContents.focus();
     };
     ipcMain.on('chrome:ready', ready);
-    ipcMain.on('chrome:menu-open', menuOpen);
     ipcMain.on('chrome:command', command);
+    ipcMain.on('chrome:focus-service', focusService);
     this.win.once('closed', () => {
       ipcMain.removeListener('chrome:ready', ready);
-      ipcMain.removeListener('chrome:menu-open', menuOpen);
       ipcMain.removeListener('chrome:command', command);
+      ipcMain.removeListener('chrome:focus-service', focusService);
     });
   }
 
   private watchKeyboard(contents: WebContents): void {
     contents.on('before-input-event', (event, input) => {
-      if (input.type === 'keyUp') {
-        if (input.key === 'Alt' && this.altPressedAlone) {
-          event.preventDefault();
-          this.focusMenu();
-        }
-        this.altPressedAlone = false;
-        return;
-      }
       if (input.type !== 'keyDown') return;
-      this.altPressedAlone = input.key === 'Alt';
-      const mnemonic = menuMnemonic(input);
-      const focusShortcut =
-        input.key === 'F10' && !input.control && !input.meta && !input.alt && !input.shift;
-      if (mnemonic || focusShortcut) {
+      if (input.key === 'F10' && !input.control && !input.meta && !input.alt && !input.shift) {
         event.preventDefault();
-        this.focusMenu(mnemonic);
+        this.chromeView.webContents.focus();
+        this.chromeView.webContents.send('chrome:focus-toolbar');
         return;
       }
       const action = shortcutAction(input);
@@ -121,29 +104,12 @@ export class WindowChrome {
     });
   }
 
-  private focusMenu(group?: string): void {
-    this.chromeView.webContents.focus();
-    this.chromeView.webContents.send('chrome:focus-menu', group);
-  }
-
-  private closeMenu(): void {
-    this.menuOpen = false;
-    if (!this.chromeView.webContents.isDestroyed())
-      this.chromeView.webContents.send('chrome:close-menu');
-    this.layout();
-  }
-
   private layout(): void {
     if (this.win.isDestroyed()) return;
     const [width, height] = this.win.getContentSize();
-    const bounds = chromeLayout(width, height, this.win.isFullScreen(), this.menuOpen);
+    const bounds = chromeLayout(width, height);
     this.serviceView.setBounds(bounds.service);
     this.chromeView.setBounds(bounds.chrome);
-  }
-
-  private update(): void {
-    this.closeMenu();
-    this.publish();
   }
 
   private publish(): void {
@@ -152,7 +118,6 @@ export class WindowChrome {
       appName: APP_NAME,
       focused: this.win.isFocused(),
       fullScreen: this.win.isFullScreen(),
-      menus: this.menus,
       theme: CHROME_THEME,
     };
     this.chromeView.webContents.send('chrome:state', state);

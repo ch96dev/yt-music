@@ -4,6 +4,10 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const root = path.resolve(__dirname, '..');
+const outputName = process.argv[2] || 'out';
+if (!/^out(?:-[a-zA-Z0-9.-]+)?$/.test(outputName))
+  throw new Error('Use out or out-<label> as output directory');
+const outputDirectory = path.join(root, outputName);
 (async () => {
   if (process.platform !== 'win32' || process.arch !== 'x64')
     throw new Error('Windows x64 Node.js required');
@@ -22,10 +26,10 @@ const root = path.resolve(__dirname, '..');
       arch: 'x64',
       interactive: true,
     });
-    await fs.rm(path.join(root, 'out'), { recursive: true, force: true });
-    await fs.cp(path.join(staging, 'out'), path.join(root, 'out'), { recursive: true });
+    await fs.rm(outputDirectory, { recursive: true, force: true });
+    await fs.cp(path.join(staging, 'out'), outputDirectory, { recursive: true });
     await fs.rm(staging, { recursive: true, force: true });
-    console.log('Windows installer copied to out/make/squirrel.windows/x64');
+    console.log(`Windows installer copied to ${outputName}/make/squirrel.windows/x64`);
   } catch (error) {
     console.error('Build staging retained for diagnosis:', staging);
     throw error;

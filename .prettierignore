@@ -1,6 +1,7 @@
 node_modules/
 dist/
 out/
+out-*/
 .cache/
 artifacts/
 package-lock.json

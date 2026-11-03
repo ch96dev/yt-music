@@ -12,13 +12,19 @@ export async function runPlayerCommand(command: PlaybackCommand): Promise<boolea
         unMute?: () => void;
       })
     | null;
-  if (command.type === 'volume') {
+  if (command.type === 'volume' || command.type === 'volume-step') {
+    // Calculate steps inside the existing serialized queue, using the current gain.
+    const current = media.muted ? 0 : Math.round(media.volume * 100);
+    const value =
+      command.type === 'volume'
+        ? command.value
+        : Math.max(0, Math.min(100, current + command.delta));
     if (api?.setVolume) {
-      api.setVolume(command.value);
-      if (command.value > 0) api.unMute?.();
+      api.setVolume(value);
+      if (value > 0) api.unMute?.();
     } else {
-      media.volume = command.value / 100;
-      if (command.value > 0) media.muted = false;
+      media.volume = value / 100;
+      if (value > 0) media.muted = false;
     }
     // YouTube's player API changes audio but does not repaint its player-bar
     // sliders. Update both layouts from the actual resulting gain. Do not fire

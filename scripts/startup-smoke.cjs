@@ -36,7 +36,7 @@ app
       value: 'preserve-me',
     });
     ipcMain.on('service:ready', () => ready++);
-    desktop = new DesktopApp();
+    desktop = new DesktopApp({ startupTiming: { navigationMs: 10000, readinessMs: 1500 } });
     await desktop.start();
     const started = Date.now();
     while (ready === 0 && Date.now() - started < 20000) await delay(100);

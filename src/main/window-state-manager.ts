@@ -6,6 +6,7 @@ import { log } from './logger';
 
 export class WindowStateManager {
   private timer?: ReturnType<typeof setTimeout>;
+  private deferredMaximized = false;
   private readonly file = path.join(app.getPath('userData'), 'window-state.json');
 
   load(): WindowState {
@@ -18,7 +19,8 @@ export class WindowStateManager {
     return restoreWindowState(saved, this.workAreas());
   }
 
-  watch(win: BrowserWindow): void {
+  watch(win: BrowserWindow, initialMaximized = false): void {
+    this.deferredMaximized = initialMaximized;
     const queueSave = () => {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => this.save(win), 300);
@@ -38,6 +40,14 @@ export class WindowStateManager {
     });
   }
 
+  show(win: BrowserWindow): void {
+    if (this.deferredMaximized) {
+      this.deferredMaximized = false;
+      win.maximize();
+    }
+    win.show();
+  }
+
   save(win?: BrowserWindow): void {
     clearTimeout(this.timer);
     if (!win || win.isDestroyed()) return;
@@ -45,7 +55,7 @@ export class WindowStateManager {
     try {
       const state: WindowState = {
         ...win.getNormalBounds(),
-        maximized: win.isMaximized(),
+        maximized: this.deferredMaximized || win.isMaximized(),
       };
       const temporaryFile = this.file + '.tmp';
       mkdirSync(path.dirname(this.file), { recursive: true });

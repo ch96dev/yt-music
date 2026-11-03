@@ -1,4 +1,5 @@
 const version = require('./package.json').version;
+const { pruneWindowsLocales } = require('./scripts/package-locales.cjs');
 module.exports = {
   packagerConfig: {
     asar: true,
@@ -6,13 +7,14 @@ module.exports = {
     // Keep the existing executable and package ID for installed-app updates.
     executableName: 'PersonalYTMusic',
     appBundleId: 'local.personal.ytmusic',
+    afterExtract: [pruneWindowsLocales],
     ignore: [
       /^\/docs($|\/)/,
       /^\/tests($|\/)/,
       /^\/dist\/tests($|\/)/,
       /^\/scripts($|\/)/,
       /^\/src($|\/)/,
-      /^\/(out|\.cache|artifacts|\.git|\.agents|\.codex|\.aws)($|\/)/,
+      /^\/(out(?:-[a-zA-Z0-9.-]+)?|\.cache|artifacts|\.git|\.agents|\.codex|\.aws)($|\/)/,
       /^\/(\.npmrc|\.gitignore|\.editorconfig|\.prettierrc\.json|\.prettierignore|README\.md|forge\.config\.cjs|tsconfig\.json)$/,
     ],
   },

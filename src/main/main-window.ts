@@ -47,7 +47,6 @@ export function createMainWindow(state: WindowState, icon: NativeImage, browserS
   win.contentView.addChildView(serviceView);
   win.contentView.addChildView(chromeView);
   win.setMenu(null);
-  if (state.maximized) win.maximize();
 
   // WebContentsView renderers need explicit disposal when their owner closes.
   win.once('closed', () => {

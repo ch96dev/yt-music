@@ -14,9 +14,50 @@
     <header id="titlebar">
       <img src="app.png" width="16" height="16" alt="" draggable="false" />
       <span id="app-name">YT Music Player</span>
+      <div id="title-actions" role="toolbar" aria-label="플레이어 도구">
+        <button type="button" data-command="home" aria-label="홈" title="홈 (Ctrl+H)" tabindex="0">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-command="reload"
+          aria-label="새로고침"
+          title="새로고침 / 재시도 (Ctrl+R)"
+          tabindex="-1"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-command="settings"
+          aria-label="설정"
+          title="설정 (Ctrl+,)"
+          tabindex="-1"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M21.93 10.78L 21.93 13.22L 19.28 13.81L 18.43 15.86L 19.88 18.16L 18.16 19.88L 15.86 18.43L 13.81 19.28L 13.22 21.93L 10.78 21.93L 10.19 19.28L 8.14 18.43L 5.84 19.88L 4.12 18.16L 5.57 15.86L 4.72 13.81L 2.07 13.22L 2.07 10.78L 4.72 10.19L 5.57 8.14L 4.12 5.84L 5.84 4.12L 8.14 5.57L 10.19 4.72L 10.78 2.07L 13.22 2.07L 13.81 4.72L 15.86 5.57L 18.16 4.12L 19.88 5.84L 18.43 8.14L 19.28 10.19Z"
+            />
+            <circle cx="12" cy="12" r="3.2" />
+          </svg>
+        </button>
+        <button
+          type="button"
+          data-command="pip"
+          aria-label="PiP 미니 플레이어"
+          title="PiP 미니 플레이어 (Ctrl+Shift+P)"
+          tabindex="-1"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <rect x="11" y="11" width="7" height="6" rx=".5" class="pip-screen" />
+          </svg>
+        </button>
+      </div>
     </header>
-    <nav id="menubar" role="menubar" aria-label="앱 메뉴"></nav>
-    <div id="menu-scrim" hidden></div>
-    <div id="menu-popup" role="menu" hidden></div>
   </body>
 </html>

@@ -2,13 +2,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const asar = require('@electron/asar');
+const { PACKAGED_LOCALES } = require('./package-locales.cjs');
 const root = path.resolve(__dirname, '..');
 const version = require('../package.json').version;
 const packageDirectory = process.argv[2] || path.join(root, 'out/YT Music Player-win32-x64');
 const archive = path.join(packageDirectory, 'resources/app.asar');
+const locales = fs.readdirSync(path.join(packageDirectory, 'locales')).sort();
+assert.deepEqual(
+  locales,
+  PACKAGED_LOCALES,
+  'Only Korean and the English fallback belong in the package',
+);
+for (const locale of locales)
+  assert.ok(
+    fs
+      .readFileSync(path.join(packageDirectory, 'locales', locale))
+      .equals(fs.readFileSync(path.join(root, 'node_modules/electron/dist/locales', locale))),
+    'Runtime locale changed: ' + locale,
+  );
 const entries = asar.listPackage(archive).map((entry) => entry.replace(/\\/g, '/'));
 const forbidden = entries.filter((entry) =>
-  /^\/(out|\.cache|artifacts|src|tests|docs|scripts|\.git|\.aws|\.codex|\.agents)(\/|$)/.test(
+  /^\/(out(?:-[a-zA-Z0-9.-]+)?|\.cache|artifacts|src|tests|docs|scripts|\.git|\.aws|\.codex|\.agents)(\/|$)/.test(
     entry,
   ),
 );
@@ -31,6 +45,9 @@ for (const expected of [
   '/dist/src/playback-state.js',
   '/dist/src/app-icon.js',
   '/dist/src/chrome-preload.js',
+  '/dist/src/settings-preload.js',
+  '/assets/settings.html',
+  '/assets/settings.css',
   '/assets/chrome.html',
   '/assets/chrome.css',
   '/assets/pip.html',
@@ -65,6 +82,7 @@ const result = {
   forbiddenEntries: forbidden,
   requiredFilesPresent: true,
   runtimeFilesMatchCurrentBuild: true,
+  locales,
 };
 fs.mkdirSync(path.join(root, 'artifacts/release'), { recursive: true });
 fs.writeFileSync(

@@ -1,8 +1,22 @@
-import { app, nativeTheme, type BrowserWindow, type Tray, type WebContents } from 'electron';
+import {
+  app,
+  globalShortcut,
+  nativeTheme,
+  type BrowserWindow,
+  type Tray,
+  type WebContents,
+} from 'electron';
+import path from 'node:path';
+import { GlobalShortcuts } from './shortcuts/manager';
+import { FileShortcutStore } from './shortcuts/store';
+import type { ShortcutAction } from './shortcuts/settings';
+import type { PlaybackCommand } from './playback-state';
+import { PlaybackController } from './main/playback-controller';
+import { SettingsWindow } from './main/settings-window';
 import { loadAppIcon } from './app-icon';
 import { PipWindow } from './pip-window';
 import type { AppActions } from './main/app-actions';
-import { createMenuActions } from './main/app-menu';
+import { createAppCommands } from './main/app-commands';
 import { createBrowserSession } from './main/browser-session';
 import { log } from './main/logger';
 import { createMainWindow } from './main/main-window';
@@ -10,6 +24,17 @@ import { ServiceController } from './main/service-controller';
 import { createTray } from './main/tray';
 import { WindowChrome } from './main/window-chrome';
 import { WindowStateManager } from './main/window-state-manager';
+import { WindowsLoginItem } from './main/login-item';
+import { PipWindowState } from './main/pip-window-state';
+import { StartupPreferences } from './startup/manager';
+import { FileStartupStore } from './startup/store';
+import type { StartupTiming } from './startup-recovery';
+
+interface DesktopOptions {
+  startup?: StartupPreferences;
+  trayFactory?: typeof createTray;
+  startupTiming?: StartupTiming;
+}
 
 export class DesktopApp {
   win!: BrowserWindow;
@@ -18,34 +43,74 @@ export class DesktopApp {
   chrome?: WindowChrome;
   tray?: Tray;
   pip?: PipWindow;
+  playback!: PlaybackController;
+  shortcuts!: GlobalShortcuts;
+  settings!: SettingsWindow;
   quitting = false;
   private readonly windowState = new WindowStateManager();
   private service?: ServiceController;
+  readonly startup: StartupPreferences;
+  private readonly pipState = new PipWindowState();
+  private ready = false;
+  private restoreRequested = false;
+  private settingsRequested = false;
+  private autoPipRequested = false;
+  private serviceIdle = false;
+  private autoPipTimer?: ReturnType<typeof setTimeout>;
+
+  constructor(private readonly options: DesktopOptions = {}) {
+    this.startup =
+      options.startup ||
+      new StartupPreferences(
+        new FileStartupStore(path.join(app.getPath('userData'), 'startup-settings.json')),
+        new WindowsLoginItem(),
+      );
+  }
 
   async start(): Promise<void> {
-    const icon = await loadAppIcon();
+    const [icon] = await Promise.all([loadAppIcon(), this.startup.load(), this.pipState.load()]);
     if (this.quitting) return;
+    const launch = this.startup.value;
+    this.autoPipRequested = launch.openPip;
 
     nativeTheme.themeSource = 'dark';
     const browserSession = createBrowserSession();
-    const { win, serviceView, chromeView } = createMainWindow(
-      this.windowState.load(),
-      icon,
-      browserSession,
-    );
+    const savedWindow = this.windowState.load();
+    const { win, serviceView, chromeView } = createMainWindow(savedWindow, icon, browserSession);
     this.win = win;
     this.serviceContents = serviceView.webContents;
     this.chromeContents = chromeView.webContents;
-    this.pip = new PipWindow(this.win, () => this.restore(), icon, this.serviceContents);
+    this.playback = new PlaybackController(this.serviceContents);
+    this.pip = new PipWindow(
+      this.win,
+      () => this.restore(),
+      icon,
+      this.serviceContents,
+      this.playback,
+      this.pipState,
+      launch.restorePipBounds,
+    );
+    this.shortcuts = new GlobalShortcuts(
+      globalShortcut,
+      new FileShortcutStore(path.join(app.getPath('userData'), 'global-shortcuts.json')),
+      (action) => this.runPlaybackShortcut(action),
+    );
+    this.win.once('closed', () => {
+      this.settings?.dispose();
+      this.shortcuts.dispose();
+      this.playback.dispose();
+    });
     this.service = new ServiceController(
       this.win,
       () => this.quitting,
       () => {
-        void this.pip?.prepare();
+        this.serviceIdle = true;
+        this.preparePipWhenReady();
       },
       this.serviceContents,
+      this.options.startupTiming,
     );
-    this.windowState.watch(this.win);
+    this.windowState.watch(this.win, savedWindow.maximized);
     this.win.on('close', (event) => {
       this.saveState();
       if (!this.quitting && this.tray && !this.tray.isDestroyed()) {
@@ -56,25 +121,68 @@ export class DesktopApp {
 
     const actions: AppActions = {
       loadHome: () => this.loadHome(),
-      openPip: () => this.pip?.open(),
+      openPip: () => this.openPip(),
+      openSettings: () => this.openSettings(),
       hide: () => this.hide(),
       restore: () => this.restore(),
       quit: () => this.quit(),
     };
-    this.tray = createTray(this.win, icon, actions);
-    this.chrome = new WindowChrome(
+    this.tray = (this.options.trayFactory || createTray)(this.win, icon, actions);
+    const commands = createAppCommands(this.win, this.serviceContents, actions);
+    this.settings = new SettingsWindow(
+      this.shortcuts,
+      icon,
       this.win,
-      serviceView,
-      chromeView,
-      createMenuActions(this.win, this.serviceContents, actions),
+      commands,
       !!this.tray,
+      this.startup,
     );
-    await this.chrome.load();
-    if (this.quitting || this.win.isDestroyed()) return;
-    this.win.show();
-    this.serviceContents.focus();
-    log('app-start', { version: app.getVersion(), packaged: app.isPackaged });
+    this.chrome = new WindowChrome(this.win, serviceView, chromeView, commands, !!this.tray);
+    // Navigation can use the prepared service IPC while local chrome and keys load.
     this.loadHome();
+    try {
+      await Promise.all([this.chrome.load(), this.shortcuts.start()]);
+    } catch (error) {
+      if (this.quitting || this.win.isDestroyed()) return;
+      throw error;
+    }
+    if (this.quitting || this.win.isDestroyed()) return;
+    this.ready = true;
+    if (!launch.startInTray || !this.tray || this.restoreRequested) this.restore();
+    if (this.settingsRequested) this.settings.open();
+    log('app-start', { version: app.getVersion(), packaged: app.isPackaged });
+    // Hidden/offline services may never paint or emit idle. Auto-open remains bounded.
+    if (this.autoPipRequested) this.autoPipTimer = setTimeout(() => this.openInitialPip(), 1000);
+    this.preparePipWhenReady();
+  }
+
+  private preparePipWhenReady(): void {
+    if (!this.ready || !this.serviceIdle || this.quitting) return;
+    this.serviceIdle = false;
+    if (this.autoPipRequested) this.openInitialPip();
+    else void this.pip?.prepare();
+  }
+
+  private openPip(): void {
+    this.autoPipRequested = false;
+    clearTimeout(this.autoPipTimer);
+    this.pip?.open();
+  }
+
+  private openInitialPip(): void {
+    clearTimeout(this.autoPipTimer);
+    if (!this.autoPipRequested || this.quitting) return;
+    void this.pip?.prepare().then(() => {
+      if (!this.autoPipRequested || this.quitting) return;
+      this.autoPipRequested = false;
+      this.pip?.open(false);
+    });
+  }
+
+  private openSettings(): void {
+    this.restore();
+    if (!this.ready) this.settingsRequested = true;
+    else this.settings.open();
   }
 
   loadHome(): void {
@@ -89,10 +197,11 @@ export class DesktopApp {
   }
 
   restore(): void {
-    if (!this.win || this.win.isDestroyed()) return;
+    this.restoreRequested = true;
+    if (!this.ready || this.quitting || !this.win || this.win.isDestroyed()) return;
     if (this.win.isMinimized()) this.win.restore();
     this.windowState.keepVisible(this.win);
-    this.win.show();
+    this.windowState.show(this.win);
     this.win.focus();
     this.serviceContents.focus();
     log('window-restored');
@@ -106,9 +215,27 @@ export class DesktopApp {
     if (this.quitting) return;
     this.service?.stop();
     this.quitting = true;
+    this.autoPipRequested = false;
+    clearTimeout(this.autoPipTimer);
     this.saveState();
     log('quit-requested');
+    if (this.tray && !this.tray.isDestroyed()) this.tray.destroy();
+    this.tray = undefined;
+    this.settings?.dispose();
+    this.shortcuts?.dispose();
     this.pip?.dispose();
+    this.playback?.dispose();
+  }
+
+  private runPlaybackShortcut(action: ShortcutAction): void {
+    const commands: Record<ShortcutAction, PlaybackCommand> = {
+      toggle: { type: 'toggle' },
+      previous: { type: 'previous' },
+      next: { type: 'next' },
+      volumeUp: { type: 'volume-step', delta: 5 },
+      volumeDown: { type: 'volume-step', delta: -5 },
+    };
+    this.playback.command(commands[action]);
   }
 
   recordQuit(): void {

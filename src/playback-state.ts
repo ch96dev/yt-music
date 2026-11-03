@@ -10,7 +10,9 @@ export interface PlaybackState {
   canNext: boolean;
 }
 export type PlaybackCommand =
-  { type: 'toggle' | 'previous' | 'next' } | { type: 'volume'; value: number };
+  | { type: 'toggle' | 'previous' | 'next' }
+  | { type: 'volume'; value: number }
+  | { type: 'volume-step'; delta: -5 | 5 };
 export const EMPTY_PLAYBACK: PlaybackState = {
   title: '',
   artist: '',
@@ -28,6 +30,8 @@ export function parseCommand(raw: unknown): PlaybackCommand | undefined {
   const command = raw as Record<string, unknown>;
   if (command.type === 'toggle' || command.type === 'previous' || command.type === 'next')
     return { type: command.type };
+  if (command.type === 'volume-step' && (command.delta === 5 || command.delta === -5))
+    return { type: 'volume-step', delta: command.delta };
   if (
     command.type === 'volume' &&
     typeof command.value === 'number' &&

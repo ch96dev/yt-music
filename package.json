@@ -1,7 +1,7 @@
 {
   "name": "yt-music-player",
   "productName": "YT Music Player",
-  "version": "0.2.3",
+  "version": "0.2.10",
   "description": "YT Music Player desktop app for YouTube Music",
   "author": "YT Music Player",
   "license": "UNLICENSED",
@@ -19,7 +19,12 @@
     "smoke:pip": "npm run compile && electron scripts/pip-smoke.cjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "smoke:chrome": "npm run compile && electron scripts/chrome-smoke.cjs"
+    "smoke:chrome": "npm run compile && electron scripts/chrome-smoke.cjs",
+    "smoke:shortcuts": "npm run compile && electron scripts/shortcuts-smoke.cjs",
+    "smoke:startup-options": "npm run compile && electron scripts/startup-options-smoke.cjs",
+    "smoke:tray-startup": "npm run compile && electron scripts/tray-startup-smoke.cjs",
+    "smoke:startup-performance": "npm run compile && electron scripts/startup-performance-smoke.cjs",
+    "smoke:locales": "node scripts/locale-smoke.cjs"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.0.1",

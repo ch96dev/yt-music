@@ -102,9 +102,8 @@ app
       // Do not export service screenshots: they can contain account/history data.
     });
     await check('app menu exposes hide, restore and explicit quit', async () => {
-      const labels = desktop.chrome.menus[0].items.map((item) => item.label);
-      for (const label of ['트레이로 숨기기', '창 복원', '앱 종료'])
-        assert.ok(labels.includes(label));
+      const labels = desktop.chrome.commands.map((item) => item.label);
+      for (const label of ['트레이로 숨기기', '설정', '앱 종료']) assert.ok(labels.includes(label));
     });
     const finished = new Promise((resolve) => win.once('closed', resolve));
     await contents.executeJavaScript(

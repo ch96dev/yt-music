@@ -2,6 +2,8 @@ const electron = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { app, session } = electron;
+// Keep local fixture animation frames running when another app covers the test window.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 const root = path.resolve(__dirname, '..');
 fs.mkdirSync(path.join(root, '.cache'), { recursive: true });
 const profile = fs.mkdtempSync(path.join(root, '.cache', 'pip-smoke-'));
@@ -24,9 +26,7 @@ app
       win: desktop.win,
       contents: desktop.serviceContents,
       runMenu: (label) => {
-        const item = desktop.chrome.menus
-          .flatMap((menu) => menu.items)
-          .find((item) => item.label === label);
+        const item = desktop.chrome.commands.find((item) => item.label === label);
         desktop.chrome.execute(item.id);
       },
       output: path.join(root, 'artifacts/pip-smoke'),

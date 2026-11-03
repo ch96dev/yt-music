@@ -2,7 +2,7 @@ import { APP_NAME } from '../app-identity';
 import { ipcMain, type BrowserWindow, type IpcMainEvent, type WebContents } from 'electron';
 import { ERROR_FILE, ERROR_URL } from '../app-paths';
 import { isAllowedNavigation, MUSIC_URL, shouldShowLoadError } from '../policy';
-import { StartupRecovery } from '../startup-recovery';
+import { StartupRecovery, type StartupTiming } from '../startup-recovery';
 import { log } from './logger';
 
 export class ServiceController {
@@ -14,6 +14,7 @@ export class ServiceController {
     private readonly isQuitting: () => boolean,
     private readonly preparePip: () => void,
     private readonly contents: WebContents = win.webContents,
+    timing?: StartupTiming,
   ) {
     this.startup = new StartupRecovery(
       () => this.retryStartup(),
@@ -21,6 +22,7 @@ export class ServiceController {
         log('startup-timeout');
         void this.showError();
       },
+      timing,
     );
     this.watchNavigation();
     this.watchServiceMessages();
@@ -30,7 +32,7 @@ export class ServiceController {
   loadHome(): void {
     if (this.isQuitting() || this.win.isDestroyed()) return;
     this.win.setTitle(`${APP_NAME} — 연결 중`);
-    this.startup.start();
+    this.startup.start(this.win.isVisible() && !this.win.isMinimized());
     void this.contents.loadURL(MUSIC_URL).catch(() => {
       // did-fail-load handles failure.
     });
@@ -49,7 +51,7 @@ export class ServiceController {
     if (this.contents.getURL().startsWith(MUSIC_URL)) {
       this.contents.reloadIgnoringCache();
     } else {
-      void this.win
+      void this.contents
         .loadURL(MUSIC_URL, { extraHeaders: 'Cache-Control: no-cache\r\n' })
         .catch(() => {});
     }
@@ -69,6 +71,12 @@ export class ServiceController {
 
   private watchNavigation(): void {
     const contents = this.contents;
+    const updateVisibility = () =>
+      this.startup.setVisible(this.win.isVisible() && !this.win.isMinimized());
+    this.win.on('show', updateVisibility);
+    this.win.on('hide', updateVisibility);
+    this.win.on('minimize', updateVisibility);
+    this.win.on('restore', updateVisibility);
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-prevent-unload', (event) => {
       // Here preventDefault ignores the renderer's veto and allows native quit/recovery.
@@ -99,6 +107,7 @@ export class ServiceController {
     });
     contents.on('did-finish-load', () => {
       this.startupNavigation = false;
+      if (contents.getURL().startsWith(MUSIC_URL)) this.startup.documentLoaded();
       log('page-loaded', { localError: contents.getURL() === ERROR_URL });
     });
   }

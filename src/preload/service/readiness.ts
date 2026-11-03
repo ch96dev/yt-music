@@ -1,25 +1,24 @@
 import { ipcRenderer } from 'electron';
 import { preparePipWhenIdle } from './idle-preparation';
-
-function isVisible(element: Element | null): boolean {
-  if (!element) return false;
-  const box = element.getBoundingClientRect();
-  const style = getComputedStyle(element);
-  return (
-    box.width > 0 && box.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
-  );
-}
+import { isServiceShellReady } from './shell-readiness';
 
 export function watchServiceReadiness(): void {
-  const timer = setInterval(() => {
-    if (
-      isVisible(document.querySelector('ytmusic-app')) &&
-      isVisible(document.querySelector('ytmusic-nav-bar'))
-    ) {
-      clearInterval(timer);
+  let finished = false;
+  const cleanup = () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', check);
+    window.removeEventListener('pagehide', cleanup);
+  };
+  const check = () => {
+    if (!finished && isServiceShellReady()) {
+      finished = true;
+      cleanup();
       ipcRenderer.send('service:ready');
       preparePipWhenIdle();
     }
-  }, 500);
-  window.addEventListener('pagehide', () => clearInterval(timer), { once: true });
+  };
+  const timer = setInterval(check, 500);
+  document.addEventListener('visibilitychange', check);
+  window.addEventListener('pagehide', cleanup, { once: true });
+  check();
 }

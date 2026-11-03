@@ -20,6 +20,7 @@ export function shortcutAction(input: KeyInput): string | undefined {
     return;
   }
   const actions: Record<string, string> = {
+    ',': 'settings',
     h: 'home',
     r: 'reload',
     q: 'quit',
@@ -35,10 +36,4 @@ export function shortcutAction(input: KeyInput): string | undefined {
     '-': 'zoomOut',
   };
   return actions[key];
-}
-
-export function menuMnemonic(input: KeyInput): string | undefined {
-  if (!input.alt || input.control || input.meta || input.shift) return;
-  const groups: Record<string, string> = { a: 'app', e: 'edit', v: 'view', h: 'help' };
-  return groups[input.key.toLowerCase()];
 }

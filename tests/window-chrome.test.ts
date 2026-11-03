@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromeLayout } from '../src/window-chrome/layout';
-import { createMenuModel } from '../src/window-chrome/menu-model';
-import { menuMnemonic, shortcutAction } from '../src/window-chrome/shortcuts';
+import { createCommands, TITLE_ACTIONS } from '../src/window-chrome/commands';
+import { shortcutAction } from '../src/window-chrome/shortcuts';
+import { isSettingsCommand, SETTINGS_TABS } from '../src/settings/model';
 
 const key = (key: string, modifiers = {}) => ({
   key,
@@ -13,21 +14,19 @@ const key = (key: string, modifiers = {}) => ({
   ...modifiers,
 });
 
-test('custom chrome reserves its own space and overlays menus without resizing the service', () => {
-  const closed = chromeLayout(1000, 720, false, false);
-  const open = chromeLayout(1000, 720, false, true);
-  assert.deepEqual(closed.service, { x: 0, y: 62, width: 1000, height: 658 });
-  assert.deepEqual(open.service, closed.service);
-  assert.equal(closed.chrome.height, 62);
-  assert.equal(open.chrome.height, 720);
-  assert.equal(chromeLayout(1000, 720, true, false).service.y, 30);
-  assert.equal(chromeLayout(1000, 20, false, true).service.height, 0);
+test('one title bar reserves 32px and keeps the service within small window bounds', () => {
+  const layout = chromeLayout(1000, 720);
+  assert.deepEqual(layout.service, { x: 0, y: 32, width: 1000, height: 688 });
+  assert.equal(layout.chrome.height, 32);
+  assert.equal(chromeLayout(640, 20).service.height, 0);
+  assert.equal(chromeLayout(640, 20).chrome.height, 20);
 });
 
-test('existing app and standard editing/zoom shortcuts keep their modifier distinctions', () => {
+test('app and standard editing/zoom shortcuts keep their modifier distinctions', () => {
   assert.equal(shortcutAction(key('h', { control: true })), 'home');
   assert.equal(shortcutAction(key('H', { control: true, shift: true })), 'hide');
   assert.equal(shortcutAction(key('P', { control: true, shift: true })), 'pip');
+  assert.equal(shortcutAction(key(',', { control: true })), 'settings');
   assert.equal(shortcutAction(key('p', { control: true })), undefined);
   assert.equal(shortcutAction(key('r')), undefined);
   assert.equal(shortcutAction(key('r', { control: true, alt: true })), undefined);
@@ -35,17 +34,16 @@ test('existing app and standard editing/zoom shortcuts keep their modifier disti
   assert.equal(shortcutAction(key('0', { control: true })), 'resetZoom');
   assert.equal(shortcutAction(key('z', { control: true, shift: true })), 'redo');
   assert.equal(shortcutAction(key('F11')), 'fullscreen');
-  assert.equal(menuMnemonic(key('e', { alt: true })), 'edit');
-  assert.equal(menuMnemonic(key('e', { control: true, alt: true })), undefined);
 });
 
-test('menu action IDs are unique and hiding is unavailable when the tray failed', () => {
-  const model = createMenuModel(false);
-  const items = model.flatMap((group) => group.items).filter((item) => 'id' in item);
-  assert.equal(new Set(items.map((item) => item.id)).size, items.length);
-  assert.equal(items.find((item) => item.id === 'hide')?.enabled, false);
-  assert.deepEqual(
-    model.map((group) => group.label),
-    ['앱', '편집', '보기', '도움말'],
-  );
+test('title actions have the requested order and settings expose only classified commands', () => {
+  assert.deepEqual(SETTINGS_TABS, ['startup', 'shortcuts', 'help']);
+  assert.deepEqual(TITLE_ACTIONS, ['home', 'reload', 'settings', 'pip']);
+  const commands = createCommands(false);
+  assert.equal(new Set(commands.map((command) => command.id)).size, commands.length);
+  assert.equal(commands.find((command) => command.id === 'hide')?.enabled, false);
+  for (const action of ['hide', 'quit', 'zoomIn', 'zoomOut', 'resetZoom', 'fullscreen', 'browser'])
+    assert.equal(isSettingsCommand(action), true);
+  for (const action of ['home', 'settings', 'pip', 'copy', '__proto__', {}, null])
+    assert.equal(isSettingsCommand(action), false);
 });

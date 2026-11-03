@@ -5,7 +5,12 @@ const { build } = require('esbuild');
 // file while keeping Electron's supported preload API as an external import.
 build({
   absWorkingDir: path.resolve(__dirname, '..'),
-  entryPoints: ['src/preload.ts', 'src/pip-preload.ts', 'src/chrome-preload.ts'],
+  entryPoints: [
+    'src/preload.ts',
+    'src/pip-preload.ts',
+    'src/chrome-preload.ts',
+    'src/settings-preload.ts',
+  ],
   outdir: 'dist/src',
   bundle: true,
   platform: 'browser',

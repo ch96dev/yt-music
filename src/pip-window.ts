@@ -1,8 +1,10 @@
 import { APP_NAME } from './app-identity';
-import { BrowserWindow, screen, type NativeImage, type WebContents } from 'electron';
+import { BrowserWindow, type NativeImage, type WebContents } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { PIP_FILE, PIP_PRELOAD, PIP_STYLESHEET } from './app-paths';
 import { PlaybackBridge } from './pip/playback-bridge';
+import type { PlaybackController } from './main/playback-controller';
+import type { PipWindowState } from './main/pip-window-state';
 
 // One coordinator for the lifetime of the original window, not one per PiP open.
 export class PipWindow {
@@ -15,9 +17,12 @@ export class PipWindow {
     private readonly source: BrowserWindow,
     restore: () => void,
     private readonly icon: NativeImage,
-    private readonly contents: WebContents = source.webContents,
+    private readonly contents: WebContents,
+    playback: PlaybackController,
+    private readonly placement: PipWindowState,
+    private readonly restoreBounds: boolean,
   ) {
-    this.bridge = new PlaybackBridge(source, () => this.win, restore, contents);
+    this.bridge = new PlaybackBridge(() => this.win, restore, playback);
     source.once('closed', () => this.dispose());
   }
   // File I/O is asynchronous. The short native window creation must still run
@@ -45,16 +50,13 @@ export class PipWindow {
   }
   private createWindow(): void {
     if (this.disposed || this.source.isDestroyed() || (this.win && !this.win.isDestroyed())) return;
-    const area = screen.getDisplayMatching(this.source.getBounds()).workArea;
+    const bounds = this.placement.bounds(this.source, this.restoreBounds);
     const win = new BrowserWindow({
-      width: 360,
-      height: 224,
-      minWidth: 300,
-      minHeight: 212,
+      ...bounds,
+      minWidth: Math.min(300, bounds.width),
+      minHeight: Math.min(212, bounds.height),
       maxWidth: 640,
       maxHeight: 360,
-      x: area.x + Math.max(0, area.width - 384),
-      y: area.y + Math.max(0, area.height - 248),
       title: `${APP_NAME} — PiP`,
       frame: false,
       alwaysOnTop: true,
@@ -75,6 +77,7 @@ export class PipWindow {
       },
     });
     this.win = win;
+    this.placement.watch(win);
     win.setMenu(null);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', (event) => event.preventDefault());
@@ -84,6 +87,7 @@ export class PipWindow {
     win.on('close', (event) => {
       if (!this.disposed) {
         event.preventDefault();
+        this.placement.save(win);
         win.hide();
         win.webContents.setBackgroundThrottling(true);
       }
@@ -98,7 +102,7 @@ export class PipWindow {
       if (!win.isDestroyed()) win.destroy();
     });
   }
-  open(): void {
+  open(focus = true): void {
     // Explicit user action can create it immediately even if async prefetch is pending.
     // createWindow is guarded, so a concurrent idle preparation cannot duplicate it.
     this.createWindow();
@@ -108,11 +112,15 @@ export class PipWindow {
     // Show immediately. First paint/remote cover downloads must not gate opening.
     win.webContents.setBackgroundThrottling(false);
     this.bridge.publish(true);
-    win.show();
-    win.focus();
+    this.placement.markOpened(win);
+    if (focus) {
+      win.show();
+      win.focus();
+    } else win.showInactive();
     this.bridge.refresh();
   }
   dispose(): void {
+    this.placement.save(this.win);
     this.disposed = true;
     this.bridge.dispose();
     if (this.win && !this.win.isDestroyed()) this.win.destroy();

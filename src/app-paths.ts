@@ -14,3 +14,7 @@ export const PIP_PRELOAD = path.join(__dirname, 'pip-preload.js');
 export const CHROME_FILE = path.join(assetsDirectory, 'chrome.html');
 export const CHROME_URL = pathToFileURL(CHROME_FILE).href;
 export const CHROME_PRELOAD = path.join(__dirname, 'chrome-preload.js');
+
+export const SETTINGS_FILE = path.join(assetsDirectory, 'settings.html');
+export const SETTINGS_URL = pathToFileURL(SETTINGS_FILE).href;
+export const SETTINGS_PRELOAD = path.join(__dirname, 'settings-preload.js');

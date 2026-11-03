@@ -1,6 +1,7 @@
-// Local fixtures only: exercise the custom bars without opening a Google session.
+// Isolated local media: title actions, native modal ownership and settings IPC.
 const electron = require('electron');
-const { app, session, Menu, ipcMain } = electron;
+const { app, session, Menu, ipcMain, BrowserWindow, shell } = electron;
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,12 +10,18 @@ fs.mkdirSync(path.join(root, '.cache'), { recursive: true });
 const profile = fs.mkdtempSync(path.join(root, '.cache/chrome-smoke-'));
 app.setPath('userData', profile);
 app.setPath('sessionData', profile);
+const { defaultSettings } = require('../dist/src/shortcuts/settings');
+fs.writeFileSync(
+  path.join(profile, 'global-shortcuts.json'),
+  JSON.stringify({ ...defaultSettings(), enabled: false }),
+);
 const output = path.join(root, 'artifacts/chrome-smoke');
 fs.mkdirSync(output, { recursive: true });
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const checks = [];
-app.on('window-all-closed', () => {});
 let desktop;
+app.on('window-all-closed', () => {});
+app.on('before-quit', () => desktop?.prepareToQuit());
 const until = async (predicate, label) => {
   const start = Date.now();
   while (!(await predicate())) {
@@ -27,7 +34,20 @@ const check = async (name, action) => {
   checks.push({ name, status: 'passed' });
   console.log('PASS', name);
 };
-app.on('before-quit', () => desktop?.prepareToQuit());
+const record = (failure) =>
+  fs.writeFileSync(
+    path.join(output, 'results.json'),
+    JSON.stringify(
+      {
+        time: new Date().toISOString(),
+        checks,
+        failure,
+        limitations: ['Local fixture; no live account or audible output assertion'],
+      },
+      null,
+      2,
+    ),
+  );
 app
   .whenReady()
   .then(async () => {
@@ -41,8 +61,9 @@ app
     desktop = new (require('../dist/src/desktop-app').DesktopApp)();
     await desktop.start();
     const { win, chromeContents: chrome, serviceContents: service } = desktop;
-    const chromeView = win.contentView.children.find((view) => view.webContents === chrome);
+    chrome.setBackgroundThrottling(false);
     const serviceView = win.contentView.children.find((view) => view.webContents === service);
+    const chromeView = win.contentView.children.find((view) => view.webContents === chrome);
     const local = (code) => chrome.executeJavaScript(code, true);
     const page = (code) => service.executeJavaScript(code, true);
     const click = (selector) =>
@@ -51,226 +72,368 @@ app
       contents.sendInputEvent({ type: 'keyDown', keyCode, modifiers });
       contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
     };
-    await until(
-      () => service.getURL().startsWith('https://music.youtube.com/') && !service.isLoading(),
-      'service fixture',
-    );
-    await until(
-      () => local('document.querySelectorAll("#menubar button").length === 4'),
-      'custom menu',
-    );
+    const openSettings = async () => {
+      await click('[data-command="settings"]');
+      const modal = desktop.settings.win;
+      await until(() => modal.isVisible() && !modal.webContents.isLoading(), 'settings visible');
+      modal.webContents.setBackgroundThrottling(false);
+      await until(
+        () => modal.webContents.executeJavaScript('!document.getElementById("save").disabled'),
+        'settings loaded',
+      );
+      return modal;
+    };
+    const ui = (code) => desktop.settings.win.webContents.executeJavaScript(code, true);
+    const settingClick = (selector) =>
+      ui(`document.querySelector(${JSON.stringify(selector)}).click()`);
+    await until(() => desktop.playback.state.available, 'local media');
 
     await check(
-      'title and menu bars share the service dark color, with a draggable native caption area',
+      'four ordered title actions replace the menu row and fit beside native caption buttons',
       async () => {
         assert.equal(Menu.getApplicationMenu(), null);
         assert.equal(win.isMenuBarVisible(), false);
-        assert.notEqual(chrome.id, service.id);
-        assert.ok(chrome.getURL().endsWith('/assets/chrome.html'));
-        assert.equal(serviceView.getBounds().y, 62);
-        assert.equal(chromeView.getBounds().height, 62);
+        assert.equal(await local('document.getElementById("menubar")'), null);
         assert.deepEqual(
           await local(
-            `['titlebar','menubar'].map(id => getComputedStyle(document.getElementById(id)).backgroundColor)`,
+            'Array.from(document.querySelectorAll("#title-actions button"), b=>b.dataset.command)',
           ),
-          ['rgb(3, 3, 3)', 'rgb(3, 3, 3)'],
+          ['home', 'reload', 'settings', 'pip'],
         );
+        assert.equal(serviceView.getBounds().y, 32);
+        assert.equal(chromeView.getBounds().height, 32);
         assert.equal(
           await local(
             'getComputedStyle(document.getElementById("titlebar")).getPropertyValue("app-region")',
           ),
           'drag',
         );
-        assert.equal(await page('typeof require'), 'undefined');
-        assert.equal(await local('typeof require'), 'undefined');
-      },
-    );
-    await check(
-      'custom dropdown overlays the service without resizing or reloading it',
-      async () => {
-        const bounds = serviceView.getBounds();
-        const sourceID = service.id;
-        await click('#menu-app');
-        await until(
-          () => chromeView.getBounds().height === win.getContentSize()[1],
-          'menu overlay bounds',
+        assert.equal(
+          await local(
+            'getComputedStyle(document.querySelector("#title-actions button")).getPropertyValue("app-region")',
+          ),
+          'no-drag',
         );
-        assert.deepEqual(serviceView.getBounds(), bounds);
-        assert.equal(service.id, sourceID);
-        assert.equal(await local('document.getElementById("menu-popup").hidden'), false);
-        assert.ok(
-          await local('document.getElementById("menu-popup").getBoundingClientRect().height > 100'),
-        );
-        await delay(150);
-        fs.writeFileSync(path.join(output, 'menu.png'), (await chrome.capturePage()).toPNG());
-        const capture = (
-          await electron.desktopCapturer.getSources({
-            types: ['window'],
-            thumbnailSize: { width: 1200, height: 820 },
-          })
-        ).find((source) => source.id === win.getMediaSourceId());
-        if (capture && !capture.thumbnail.isEmpty()) {
-          fs.writeFileSync(path.join(output, 'window.png'), capture.thumbnail.toPNG());
+        for (const width of [640, 1000, 1200]) {
+          win.setSize(width, 800);
+          await until(
+            () => chromeView.getBounds().width === win.getContentSize()[0],
+            'resized title view',
+          );
+          const bounds = await local(
+            'Array.from(document.querySelectorAll("#title-actions button"),b=>{const r=b.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}})',
+          );
+          assert.ok(
+            bounds.every(
+              (b) =>
+                b.left > 0 &&
+                b.right <= win.getContentSize()[0] - 148 &&
+                b.top >= 0 &&
+                b.bottom <= 32,
+            ),
+          );
         }
         await local(
-          "document.getElementById('menu-scrim').dispatchEvent(new Event('pointerdown'))",
+          'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))',
         );
-        await until(() => chromeView.getBounds().height === 62, 'menu dismissed');
+        fs.writeFileSync(path.join(output, 'titlebar.png'), (await chrome.capturePage()).toPNG());
       },
     );
     await check(
-      'Alt mnemonics, arrows and Escape navigate menus and return focus to the player',
-      async () => {
-        service.focus();
-        keys(service, 'E', ['alt']);
-        await until(
-          () =>
-            local('document.getElementById("menu-edit").getAttribute("aria-expanded") === "true"'),
-          'Alt+E',
-        );
-        keys(chrome, 'End');
-        await until(
-          () => local('document.activeElement.dataset.command === "selectAll"'),
-          'End menu navigation',
-        );
-        keys(chrome, 'Right');
-        await until(
-          () =>
-            local('document.getElementById("menu-view").getAttribute("aria-expanded") === "true"'),
-          'next menu',
-        );
-        keys(chrome, 'Escape');
-        await until(
-          () => chromeView.getBounds().height === 62 && service.isFocused(),
-          'Escape focus restore',
-        );
-        keys(service, 'F10');
-        await until(
-          () => local('document.activeElement.dataset.menu === "app"'),
-          'F10 menubar focus',
-        );
-        keys(chrome, 'Down');
-        await until(
-          () => local('document.activeElement.dataset.command === "home"'),
-          'open focused menu',
-        );
-        keys(chrome, 'Escape');
-        await until(
-          () => chromeView.getBounds().height === 62 && service.isFocused(),
-          'F10 focus restore',
-        );
-      },
-    );
-    await check(
-      'editing actions target the service input, while zoom affects only the service',
-      async () => {
-        await page(
-          `const input=document.createElement('input');input.id='edit-fixture';input.value='editable value';document.body.append(input);input.focus();input.setSelectionRange(4,4);true`,
-        );
-        await click('#menu-edit');
-        await click('[data-command="selectAll"]');
-        await until(
-          () =>
-            page(
-              `(()=>{const input=document.getElementById('edit-fixture');return input.selectionStart===0 && input.selectionEnd===14})()`,
-            ),
-          'service select all',
-        );
-        await click('#menu-view');
-        await click('[data-command="zoomIn"]');
-        await until(() => service.getZoomLevel() === 1, 'service zoom');
-        assert.equal(chrome.getZoomLevel(), 0);
-        keys(service, '0', ['control']);
-        await until(() => service.getZoomLevel() === 0, 'reset zoom shortcut');
-      },
-    );
-    await check(
-      'PiP keyboard shortcut and full-screen/window layout remain operational',
-      async () => {
-        keys(service, 'P', ['control', 'shift']);
-        await until(
-          () => electron.BrowserWindow.getAllWindows().length === 2 && desktop.pip.win?.isVisible(),
-          'PiP shortcut',
-        );
-        desktop.pip.win.close();
-        keys(service, 'F11');
-        await until(() => win.isFullScreen() && serviceView.getBounds().y === 30, 'full screen');
-        keys(service, 'F11');
-        await until(
-          () => !win.isFullScreen() && serviceView.getBounds().y === 62,
-          'leave full screen',
-        );
-        win.setSize(1000, 720);
-        await until(
-          () => serviceView.getBounds().width === win.getContentSize()[0],
-          'resized service',
-        );
-        assert.equal(chromeView.getBounds().height, 62);
-      },
-    );
-    await check(
-      'service pages cannot spoof local chrome commands or change overlay bounds',
-      async () => {
-        const zoom = service.getZoomLevel();
-        ipcMain.emit(
-          'chrome:command',
-          { sender: service, senderFrame: service.mainFrame },
-          'zoomIn',
-        );
-        ipcMain.emit('chrome:menu-open', { sender: service, senderFrame: service.mainFrame }, true);
-        ipcMain.emit('chrome:command', { sender: chrome, senderFrame: null }, 'zoomIn');
-        assert.equal(service.getZoomLevel(), zoom);
-        assert.equal(chromeView.getBounds().height, 62);
-        desktop.chrome.execute('__proto__');
-        assert.equal(service.getZoomLevel(), zoom);
-      },
-    );
-    await check(
-      'chrome persists through error navigation and Home restores only the service',
+      'Home and refresh operate on the service and preserve the title renderer',
       async () => {
         const id = chrome.id;
         await service.loadFile(path.join(root, 'assets/error.html'));
-        assert.ok(chrome.getURL().endsWith('/assets/chrome.html'));
-        await click('#menu-app');
         await click('[data-command="home"]');
+        await until(() => desktop.playback.state.available, 'home recovery');
+        await page('window.refreshMarker=true;true');
+        await click('[data-command="reload"]');
         await until(
-          () => service.getURL().startsWith('https://music.youtube.com/') && !service.isLoading(),
-          'Home from error',
+          async () => !service.isLoading() && !(await page('window.refreshMarker')),
+          'refresh',
         );
         assert.equal(chrome.id, id);
+        assert.equal(await local('typeof require'), 'undefined');
+        assert.equal(await page('typeof require'), 'undefined');
       },
     );
     await check(
-      'closing the owner releases both local and service renderers despite a page unload veto',
+      'F10 and arrow keys reach each title action and Escape returns player focus',
       async () => {
-        await page('window.onbeforeunload=event=>{event.returnValue=false;return false};true');
-        desktop.prepareToQuit();
-        win.destroy();
-        await until(() => chrome.isDestroyed() && service.isDestroyed(), 'renderer disposal');
+        service.focus();
+        keys(service, 'F10');
+        await until(
+          () => local('document.activeElement.dataset.command === "home"'),
+          'toolbar focus',
+        );
+        keys(chrome, 'Right');
+        await until(
+          () => local('document.activeElement.dataset.command === "reload"'),
+          'next toolbar action',
+        );
+        keys(chrome, 'End');
+        await until(
+          () => local('document.activeElement.dataset.command === "pip"'),
+          'last toolbar action',
+        );
+        keys(chrome, 'Escape');
+        await until(() => service.isFocused(), 'player focus restored');
       },
     );
-    fs.writeFileSync(
-      path.join(output, 'results.json'),
-      JSON.stringify(
-        {
-          time: new Date().toISOString(),
-          checks,
-          limitations: [
-            'Local fixture; no live Google authentication or audible playback assertion',
-          ],
-        },
-        null,
-        2,
-      ),
+    await check(
+      'settings is one parent-owned modal with startup, shortcut and help categories and reachable close controls',
+      async () => {
+        const bounds = serviceView.getBounds();
+        const modal = await openSettings();
+        assert.equal(modal.getParentWindow(), win);
+        assert.equal(modal.isModal(), true);
+        assert.equal(win.isEnabled(), false);
+        assert.deepEqual(serviceView.getBounds(), bounds);
+        await click('[data-command="settings"]');
+        assert.equal(desktop.settings.win, modal);
+        assert.deepEqual(
+          await ui('Array.from(document.querySelectorAll("[data-tab]"),b=>b.dataset.tab)'),
+          ['startup', 'shortcuts', 'help'],
+        );
+        assert.equal(await ui('document.getElementById("panel-startup").hidden'), false);
+        assert.equal(
+          await ui('document.getElementById("tab-startup").getAttribute("aria-selected")'),
+          'true',
+        );
+        assert.equal(
+          await ui(
+            'document.querySelectorAll("#tab-general,#tab-display,#panel-general,#panel-display").length',
+          ),
+          0,
+        );
+        assert.equal(
+          await ui(
+            'document.querySelectorAll("[data-setting-command]:not([data-setting-command=browser])").length',
+          ),
+          0,
+        );
+        for (const tab of ['startup', 'shortcuts', 'help']) {
+          await settingClick(`[data-tab="${tab}"]`);
+          assert.equal(await ui(`document.getElementById('panel-${tab}').hidden`), false);
+          assert.equal(
+            await ui(
+              '(()=>{const r=document.getElementById("close").getBoundingClientRect();return r.height>0 && r.bottom<=innerHeight})()',
+            ),
+            true,
+          );
+          await ui(
+            'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))',
+          );
+          fs.writeFileSync(
+            path.join(output, `settings-${tab}.png`),
+            (await modal.webContents.capturePage()).toPNG(),
+          );
+        }
+      },
     );
+    await check('small modals retain their footer and scroll to every shortcut field', async () => {
+      const modal = desktop.settings.win;
+      modal.setSize(660, 520);
+      await until(() => ui('innerWidth===660 && innerHeight===520'), 'small modal viewport');
+      for (const tab of ['startup', 'shortcuts', 'help']) {
+        await settingClick(`[data-tab="${tab}"]`);
+        assert.equal(
+          await ui(
+            '(()=>{const r=document.getElementById("close").getBoundingClientRect();return r.right<=innerWidth && r.bottom<=innerHeight && r.height>0})()',
+          ),
+          true,
+        );
+      }
+      await settingClick('[data-tab="shortcuts"]');
+      await ui('document.getElementById("binding-volumeDown").focus()');
+      assert.equal(
+        await ui(
+          '(()=>{const r=document.getElementById("binding-volumeDown").getBoundingClientRect();const b=document.getElementById("bindings").getBoundingClientRect();return r.top>=b.top && r.bottom<=b.bottom})()',
+        ),
+        true,
+      );
+      await settingClick('[data-tab="help"]');
+      await until(() => !electron.globalShortcut.isSuspended(), 'category switch resumes capture');
+      modal.setSize(820, 740);
+    });
+    await check(
+      'existing zoom shortcuts work in the player and in the simplified modal',
+      async () => {
+        await settingClick('#modal-close');
+        await until(() => !desktop.settings.win, 'close before player shortcuts');
+        service.focus();
+        keys(service, '=', ['control']);
+        await until(() => service.getZoomLevel() === 1, 'player zoom in');
+        keys(service, '-', ['control']);
+        await until(() => service.getZoomLevel() === 0, 'player zoom out');
+        keys(service, '=', ['control']);
+        await until(() => service.getZoomLevel() === 1, 'player zoom in again');
+        keys(service, '0', ['control']);
+        await until(() => service.getZoomLevel() === 0, 'player zoom reset');
+        const modal = await openSettings();
+        await settingClick('[data-tab="help"]');
+        keys(modal.webContents, '=', ['control']);
+        await until(() => service.getZoomLevel() === 1, 'modal zoom in');
+        assert.equal(chrome.getZoomLevel(), 0);
+        assert.equal(modal.webContents.getZoomLevel(), 0);
+        keys(modal.webContents, '-', ['control']);
+        await until(() => service.getZoomLevel() === 0, 'modal zoom out');
+        keys(modal.webContents, '=', ['control']);
+        await until(() => service.getZoomLevel() === 1, 'modal zoom in again');
+        keys(modal.webContents, '0', ['control']);
+        await until(() => service.getZoomLevel() === 0, 'modal zoom reset');
+      },
+    );
+    await check(
+      'shortcut drafts survive category changes but closing discards unsaved changes',
+      async () => {
+        await settingClick('[data-tab="shortcuts"]');
+        await settingClick('#enabled');
+        assert.equal(await ui('document.getElementById("enabled").checked'), true);
+        await settingClick('[data-tab="help"]');
+        await settingClick('[data-tab="shortcuts"]');
+        assert.equal(await ui('document.getElementById("enabled").checked'), true);
+        keys(desktop.settings.win.webContents, 'Escape');
+        await until(() => !desktop.settings.win, 'Escape modal close');
+        assert.equal(win.isEnabled(), true);
+        assert.equal(desktop.shortcuts.snapshot().settings.enabled, false);
+        service.focus();
+        keys(service, ',', ['control']);
+        await until(() => desktop.settings.win?.isVisible(), 'Ctrl comma settings');
+        await until(
+          () => ui('!document.getElementById("save").disabled'),
+          'reopened settings ready',
+        );
+        await settingClick('[data-tab="shortcuts"]');
+        assert.equal(await ui('document.getElementById("enabled").checked'), false);
+      },
+    );
+    await check(
+      'help exposes the app version and browser action without embedding remote content',
+      async () => {
+        await settingClick('[data-tab="help"]');
+        assert.ok(
+          (await ui('document.getElementById("version").textContent')).includes(app.getVersion()),
+        );
+        let opened;
+        const original = shell.openExternal;
+        try {
+          shell.openExternal = async (url) => {
+            opened = url;
+          };
+          await settingClick('[data-setting-command="browser"]');
+          await until(() => opened === 'https://music.youtube.com/', 'external browser URL');
+        } finally {
+          shell.openExternal = original;
+        }
+        await settingClick('#modal-close');
+        await until(() => !desktop.settings.win, 'header close');
+      },
+    );
+    await check('standard editing shortcuts still target player inputs', async () => {
+      await page(
+        "(()=>{const input=document.createElement('input');input.id='edit-fixture';input.value='editable value';document.body.append(input);input.focus();input.setSelectionRange(4,4);return true})()",
+      );
+      keys(service, 'A', ['control']);
+      await until(
+        () =>
+          page(
+            "(()=>{const input=document.getElementById('edit-fixture');return input.selectionStart===0 && input.selectionEnd===14})()",
+          ),
+        'select all',
+      );
+    });
+    await check('PiP title button and fullscreen remain available without a menu row', async () => {
+      await click('[data-command="pip"]');
+      await until(() => desktop.pip.win?.isVisible(), 'PiP button');
+      desktop.pip.win.close();
+      await openSettings();
+      keys(desktop.settings.win.webContents, 'F11');
+      await until(() => !desktop.settings.win && win.isFullScreen(), 'modal fullscreen action');
+      assert.equal(serviceView.getBounds().y, 32);
+      assert.equal(chromeView.getBounds().height, 32);
+      assert.equal(
+        await local('getComputedStyle(document.getElementById("titlebar")).display'),
+        'flex',
+      );
+      keys(service, 'F11');
+      await until(() => !win.isFullScreen(), 'exit fullscreen');
+    });
+    await check('untrusted service frames cannot execute chrome or settings commands', async () => {
+      const zoom = service.getZoomLevel();
+      ipcMain.emit(
+        'chrome:command',
+        { sender: service, senderFrame: service.mainFrame },
+        'settings',
+      );
+      ipcMain.emit('chrome:command', { sender: chrome, senderFrame: null }, 'settings');
+      ipcMain.emit('chrome:command', { sender: chrome, senderFrame: chrome.mainFrame }, 'zoomIn');
+      assert.equal(desktop.settings.win, undefined);
+      assert.equal(service.getZoomLevel(), zoom);
+      const rogue = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          preload: path.join(root, 'dist/src/settings-preload.js'),
+          sandbox: true,
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
+      try {
+        await rogue.loadFile(path.join(root, 'assets/settings.html'));
+        await until(
+          () =>
+            rogue.webContents.executeJavaScript(
+              'document.getElementById("settings-message").textContent.includes("불러오지 못했습니다")',
+            ),
+          'rogue rejected',
+        );
+        keys(rogue.webContents, '=', ['control']);
+        await delay(100);
+        assert.equal(service.getZoomLevel(), zoom);
+        assert.equal(chromeView.getBounds().height, 32);
+      } finally {
+        rogue.destroy();
+      }
+      desktop.chrome.execute('__proto__');
+    });
+    await check(
+      'the existing hide shortcut closes the modal and permits tray restoration',
+      async () => {
+        await openSettings();
+        keys(desktop.settings.win.webContents, 'H', ['control', 'shift']);
+        await until(() => !desktop.settings.win && !win.isVisible(), 'hide from modal');
+        desktop.restore();
+        await until(() => win.isVisible() && win.isEnabled(), 'restore');
+      },
+    );
+    await check(
+      'the existing quit shortcut releases every renderer despite a service unload veto',
+      async () => {
+        const modal = await openSettings();
+        const contents = modal.webContents;
+        await page('window.onbeforeunload=event=>{event.returnValue=false;return false};true');
+        // Keep the test process alive long enough to record the real quit action cleanup.
+        const onQuit = (event) => event.preventDefault();
+        app.on('will-quit', onQuit);
+        keys(modal.webContents, 'Q', ['control']);
+        await until(
+          () =>
+            win.isDestroyed() &&
+            chrome.isDestroyed() &&
+            service.isDestroyed() &&
+            contents.isDestroyed(),
+          'quit disposal',
+        );
+        app.removeListener('will-quit', onQuit);
+      },
+    );
+    record();
     app.exit(0);
   })
   .catch((error) => {
     console.error(error);
-    fs.writeFileSync(
-      path.join(output, 'results.json'),
-      JSON.stringify({ checks, failure: String(error) }, null, 2),
-    );
+    record(String(error));
     desktop?.prepareToQuit();
     app.exit(1);
   });
