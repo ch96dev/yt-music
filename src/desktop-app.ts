@@ -137,16 +137,7 @@ export class DesktopApp {
       !!this.tray,
       this.startup,
     );
-    this.chrome = new WindowChrome(
-      this.win,
-      serviceView,
-      chromeView,
-      commands,
-      !!this.tray,
-      (destination) => {
-        void this.service?.open(destination);
-      },
-    );
+    this.chrome = new WindowChrome(this.win, serviceView, chromeView, commands, !!this.tray);
     // Navigation can use the prepared service IPC while local chrome and keys load.
     this.loadHome();
     try {

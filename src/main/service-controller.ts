@@ -3,16 +3,11 @@ import { ipcMain, type BrowserWindow, type IpcMainEvent, type WebContents } from
 import { ERROR_FILE, ERROR_URL } from '../app-paths';
 import { isAllowedNavigation, MUSIC_URL, shouldShowLoadError } from '../policy';
 import { StartupRecovery, type StartupTiming } from '../startup-recovery';
-import { isAtDestination, type Destination } from '../window-chrome/shortcuts-bar';
 import { log } from './logger';
-
-const IN_PAGE_TIMEOUT = 3000;
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class ServiceController {
   private readonly startup: StartupRecovery;
   private startupNavigation = false;
-  private openRequest = 0;
 
   constructor(
     private readonly win: BrowserWindow,
@@ -36,49 +31,11 @@ export class ServiceController {
 
   loadHome(): void {
     if (this.isQuitting() || this.win.isDestroyed()) return;
-    this.openRequest++;
     this.win.setTitle(`${APP_NAME} — 연결 중`);
     this.startup.start(this.win.isVisible() && !this.win.isMinimized());
     void this.contents.loadURL(MUSIC_URL).catch(() => {
       // did-fail-load handles failure.
     });
-  }
-
-  /** Prefer the site's own navigation, which keeps music playing; reload only if it is ignored. */
-  async open(destination: Destination): Promise<void> {
-    if (this.isQuitting() || this.win.isDestroyed()) return;
-    const request = ++this.openRequest;
-    const from = this.contents.getURL();
-    if (isAtDestination(from, destination)) return;
-
-    if (from.startsWith(MUSIC_URL)) {
-      const detail = JSON.stringify({ endpoint: destination.endpoint });
-      void this.contents
-        .executeJavaScript(
-          `document.querySelector('ytmusic-app')?.dispatchEvent(new CustomEvent('yt-navigate', { bubbles: true, composed: true, detail: ${detail} })); true`,
-          true,
-        )
-        .catch(() => {});
-      const deadline = Date.now() + IN_PAGE_TIMEOUT;
-      while (Date.now() < deadline) {
-        await delay(100);
-        if (this.isQuitting() || this.win.isDestroyed() || request !== this.openRequest) return;
-        // Arrived, or the user has already moved somewhere else.
-        if (this.contents.getURL() !== from) return;
-      }
-      log('in-page-navigation-ignored');
-    }
-
-    this.startup.stop();
-    // The site vetoes unloading while music plays; this navigation was requested.
-    this.startupNavigation = true;
-    try {
-      await this.contents.loadURL(destination.url);
-    } catch {
-      // did-fail-load handles failure.
-    } finally {
-      if (request === this.openRequest) this.startupNavigation = false;
-    }
   }
 
   stop(): void {

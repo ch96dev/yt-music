@@ -8,4 +8,3 @@ export const CHROME_THEME = {
 };
 
 export const TITLE_BAR_HEIGHT = 32;
-export const SHORTCUTS_BAR_HEIGHT = 44;

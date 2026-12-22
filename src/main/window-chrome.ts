@@ -10,14 +10,7 @@ import {
 import { CHROME_FILE, CHROME_URL } from '../app-paths';
 import { createCommands, TITLE_ACTIONS } from '../window-chrome/commands';
 import { chromeLayout } from '../window-chrome/layout';
-import { EDIT_ACTIONS, shortcutAction } from '../window-chrome/shortcuts';
-import {
-  activeShortcut,
-  BAR_SHORTCUTS,
-  parseSearchQuery,
-  searchDestination,
-  type Destination,
-} from '../window-chrome/shortcuts-bar';
+import { shortcutAction } from '../window-chrome/shortcuts';
 import { CHROME_THEME } from '../window-chrome/theme';
 import type { ChromeState } from '../window-chrome/state';
 
@@ -30,7 +23,6 @@ export class WindowChrome {
     private readonly chromeView: WebContentsView,
     private readonly actions: Record<string, () => void>,
     canHide: boolean,
-    private readonly navigate: (destination: Destination) => void,
   ) {
     this.commands = createCommands(canHide);
     Menu.setApplicationMenu(null);
@@ -40,8 +32,6 @@ export class WindowChrome {
     chromeView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     chromeView.webContents.on('will-navigate', (event) => event.preventDefault());
     chromeView.webContents.on('will-redirect', (event) => event.preventDefault());
-    serviceView.webContents.on('did-navigate', () => this.publish());
-    serviceView.webContents.on('did-navigate-in-page', () => this.publish());
     win.on('resize', () => this.layout());
     win.on('enter-full-screen', () => this.publish());
     win.on('leave-full-screen', () => this.publish());
@@ -60,11 +50,6 @@ export class WindowChrome {
     if (!command || command.enabled === false) return;
     this.serviceView.webContents.focus();
     this.actions[id]?.();
-  }
-
-  private open(destination: Destination): void {
-    this.serviceView.webContents.focus();
-    this.navigate(destination);
   }
 
   private fromChrome(event: IpcMainEvent): boolean {
@@ -89,29 +74,15 @@ export class WindowChrome {
       )
         this.execute(id);
     };
-    const shortcut = (event: IpcMainEvent, id: unknown) => {
-      if (!this.fromChrome(event) || typeof id !== 'string') return;
-      const destination = BAR_SHORTCUTS.get(id);
-      if (destination) this.open(destination);
-    };
-    const search = (event: IpcMainEvent, value: unknown) => {
-      if (!this.fromChrome(event)) return;
-      const query = parseSearchQuery(value);
-      if (query) this.open(searchDestination(query));
-    };
     const focusService = (event: IpcMainEvent) => {
       if (this.fromChrome(event)) this.serviceView.webContents.focus();
     };
     ipcMain.on('chrome:ready', ready);
     ipcMain.on('chrome:command', command);
-    ipcMain.on('chrome:shortcut', shortcut);
-    ipcMain.on('chrome:search', search);
     ipcMain.on('chrome:focus-service', focusService);
     this.win.once('closed', () => {
       ipcMain.removeListener('chrome:ready', ready);
       ipcMain.removeListener('chrome:command', command);
-      ipcMain.removeListener('chrome:shortcut', shortcut);
-      ipcMain.removeListener('chrome:search', search);
       ipcMain.removeListener('chrome:focus-service', focusService);
     });
   }
@@ -126,12 +97,7 @@ export class WindowChrome {
         return;
       }
       const action = shortcutAction(input);
-      if (action === 'search') {
-        event.preventDefault();
-        this.chromeView.webContents.focus();
-        this.chromeView.webContents.send('chrome:focus-search');
-      } else if (action) {
-        if (contents === this.chromeView.webContents && EDIT_ACTIONS.has(action)) return;
+      if (action) {
         event.preventDefault();
         this.execute(action);
       }
@@ -147,17 +113,11 @@ export class WindowChrome {
   }
 
   private publish(): void {
-    if (
-      this.win.isDestroyed() ||
-      this.chromeView.webContents.isDestroyed() ||
-      this.serviceView.webContents.isDestroyed()
-    )
-      return;
+    if (this.win.isDestroyed() || this.chromeView.webContents.isDestroyed()) return;
     const state: ChromeState = {
       appName: APP_NAME,
       focused: this.win.isFocused(),
       fullScreen: this.win.isFullScreen(),
-      activeShortcut: activeShortcut(this.serviceView.webContents.getURL()),
       theme: CHROME_THEME,
     };
     this.chromeView.webContents.send('chrome:state', state);
