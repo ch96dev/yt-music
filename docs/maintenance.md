@@ -15,6 +15,7 @@
 | 동작 목록·단축키·뷰 크기 계산              | `src/window-chrome/commands.ts`, `shortcuts.ts`, `layout.ts`   |
 | 제목 표시줄 버튼·키보드 탐색               | `src/chrome-preload.ts`, `src/preload/chrome/title-actions.ts` |
 | 제목 표시줄 마크업과 스타일                | `assets/chrome.html`, `assets/chrome.css`                      |
+| 바로가기 목록·검색 주소                    | `src/window-chrome/shortcuts-bar.ts`                           |
 | 트레이 메뉴와 복원                         | `src/main/tray.ts`                                             |
 | 창 위치 복원·저장·모니터 변경 대응         | `src/main/window-state-manager.ts`, `src/window-state.ts`      |
 | 시작 재시도·로그인 이동·오류 화면          | `src/main/service-controller.ts`, `src/startup-recovery.ts`    |
@@ -95,7 +96,7 @@ WSL 소스를 수정한 뒤 `python3 scripts/sync-windows.py`로 Windows 사본�
 
 ## 제목 표시줄과 설정 모달
 
-메인 창은 Windows 기본 창 버튼을 `titleBarOverlay`로 유지하고, `WebContentsView` 두 개에 서비스와 로컬 상단 UI를 따로 표시한다. `chromeLayout`은 32px 제목 줄만 예약한다. 메뉴 줄·드롭다운은 제거했으며 전체 화면에서도 네 도구를 유지하고 Windows 창 버튼용 여백만 줄인다. 서비스 페이지에 상단 DOM·스타일을 삽입하지 않는다.
+메인 창은 Windows 기본 창 버튼을 `titleBarOverlay`로 유지하고, `WebContentsView` 두 개에 서비스와 로컬 상단 UI를 따로 표시한다. `chromeLayout`은 32px 제목 줄과 44px 바로가기 줄을 예약한다. 메뉴 줄·드롭다운은 제거했으며 전체 화면에서도 네 도구를 유지하고 Windows 창 버튼용 여백만 줄인다. 서비스 페이지에 상단 DOM·스타일을 삽입하지 않는다.
 
 `src/window-chrome/commands.ts`의 `TITLE_ACTIONS`는 홈·새로고침·설정·PiP 순서와 상단 IPC의 허용 범위다. 실제 아이콘 마크업은 `assets/chrome.html`, 서식은 `assets/chrome.css`, F10·방향키·Esc 탐색은 `src/preload/chrome/title-actions.ts`에서 관리한다. 네 버튼은 드래그 영역에서 제외하고 창 제어 버튼 왼쪽 148px의 여유를 둔다. 색상과 높이는 `theme.ts` 및 CSS를 함께 수정한다.
 
@@ -106,6 +107,12 @@ WSL 소스를 수정한 뒤 `python3 scripts/sync-windows.py`로 Windows 사본�
 재생·탐색·편집·확대/축소 대상은 `DesktopApp.serviceContents`다. `win.webContents`는 빈 호스트다. 화면 배율은 서비스만 바뀌며 제목 도구와 모달은 100%를 유지한다. `Ctrl+,`는 모달을 열고, 기존 편집·재생·화면 단축키는 상단 메뉴 유무와 무관하게 처리한다.
 
 `smoke:chrome`은 네 버튼 배치와 640·1000·1200px 창, 실제 모달 부모 차단, 세 분류 탭 표시, 저장 전 초안, 메인·모달의 기존 배율 단축키, 도움말, PiP, 전체 화면·숨기기·복원·종료 단축키 및 IPC 발신자 거절을 확인한다. `smoke:pip`·`smoke:chrome`만 검사 창이 다른 앱에 가려져도 프레임을 얻도록 `CalculateNativeWinOcclusion`을 끈다. 제품 실행의 유휴 준비 정책은 변경하지 않는다.
+
+## 바로가기 줄
+
+목적지는 `src/window-chrome/shortcuts-bar.ts`의 `BAR_SHORTCUTS`에서 관리하고, 버튼 문구는 `assets/chrome.html`의 같은 `data-shortcut` 항목에서 수정한다. 차트 세 개는 검색으로 연결한다. 특정 재생목록에 고정하려면 주소의 `list=` 값을 `playlistDestination('...')`에 넣는다.
+
+`ServiceController.open`은 사이트의 `yt-navigate` 이벤트로 먼저 이동해 재생을 유지한다. 3초 안에 주소가 바뀌지 않으면 페이지를 새로 불러오며, 이때는 재생이 멈춘다. 로그에 `in-page-navigation-ignored`가 남으면 사이트의 이동 방식이 바뀐 것이다. 상단 검색창에서는 복사·붙여넣기 등 편집 키를 서비스로 보내지 않는다.
 
 ## PiP 색상 변경
 
@@ -173,4 +180,4 @@ Windows 자동 실행은 현재 사용자와 `APP_USER_MODEL_ID` 이름의 항�
 
 ## 산출물 정리
 
-최신 `out-0.2.10`의 실행 폴더 전체와 Setup.exe를 보관한다. 앱 실행에 필요한 DLL·pak·라이선스 파일은 실행 폴더와 함께 유지한다. 별도로 배포 피드를 운영하지 않는 현재 프로젝트에서는 재생성 가능한 외부 `.nupkg`·`RELEASES`·`make-results`와 이전 버전 출력을 제거했다. 검사·빌드 기록은 `artifacts/optimization-build`·`artifacts/release`, 정리 결과는 `artifacts/cleanup`에 보관한다. 실행 중인 경로와 자동 실행 등록 경로는 삭제 전에 확인하며 설치 폴더·프로필·시작 앱 등록은 수정하지 않는다.
+최신 `out-0.2.11`의 실행 폴더 전체와 Setup.exe를 보관한다. 앱 실행에 필요한 DLL·pak·라이선스 파일은 실행 폴더와 함께 유지한다. 별도로 배포 피드를 운영하지 않는 현재 프로젝트에서는 재생성 가능한 외부 `.nupkg`·`RELEASES`·`make-results`와 이전 버전 출력을 제거했다. 검사·빌드 기록은 `artifacts/optimization-build`·`artifacts/release`, 정리 결과는 `artifacts/cleanup`에 보관한다. 실행 중인 경로와 자동 실행 등록 경로는 삭제 전에 확인하며 설치 폴더·프로필·시작 앱 등록은 수정하지 않는다.

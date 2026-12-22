@@ -1,3 +1,6 @@
+// Handled by whichever text field has focus, including the local search box.
+export const EDIT_ACTIONS = new Set(['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll']);
+
 interface KeyInput {
   key: string;
   control: boolean;
@@ -21,6 +24,7 @@ export function shortcutAction(input: KeyInput): string | undefined {
   }
   const actions: Record<string, string> = {
     ',': 'settings',
+    f: 'search',
     h: 'home',
     r: 'reload',
     q: 'quit',
