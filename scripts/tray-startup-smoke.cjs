@@ -66,6 +66,7 @@ const stop = async () => {
   desktop = undefined;
   await delay(100);
 };
+const chartCalls = [];
 const start = async (nextMode, options = {}, startupTiming = timing) => {
   mode = nextMode;
   attempts = 0;
@@ -82,7 +83,10 @@ const start = async (nextMode, options = {}, startupTiming = timing) => {
     }),
   );
   desktop = new DesktopApp({
-    chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
+    chartLoader: async (genre) => {
+      chartCalls.push({ genre, loading: desktop.serviceContents.isLoading() });
+      throw new Error('No chart traffic in tests');
+    },
     startupTiming: startupTiming || undefined,
   });
   await desktop.start();
@@ -139,6 +143,16 @@ app
         await stop();
       },
     );
+    await check('charts update after loading even while the window stays in the tray', async () => {
+      chartCalls.length = 0;
+      await start('ready');
+      await until(() => ready === 1 && !desktop.serviceContents.isLoading(), 'hidden page loaded');
+      assert.deepEqual(chartCalls, []);
+      await until(() => chartCalls.length === 2, 'background charts');
+      assert.ok(chartCalls.every((call) => !call.loading));
+      assert.equal(desktop.win.isVisible(), false);
+      await stop();
+    });
     await check(
       'hidden loaded shell can wait for visible initialization without timeout or reload',
       async () => {

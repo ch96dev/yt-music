@@ -114,7 +114,7 @@ WSL 소스를 수정한 뒤 `python3 scripts/sync-windows.py`로 Windows 사본�
 
 `힙합 TOP 100`·`가요 TOP 100`은 TJ미디어 노래방 차트를 앱 안의 목록으로 보여 준다. 차트 종류와 장르 코드·정리 규칙은 `src/charts/model.ts`, 갱신은 `src/charts/updater.ts`, 요청은 `src/main/chart-source.ts`, 목록 화면은 `src/main/charts-panel.ts`와 `assets/charts.*`가 담당한다.
 
-차트는 시작에 영향을 주지 않아야 한다. 저장된 차트 읽기와 네트워크 요청은 페이지 로딩이 끝난 뒤의 `service:idle` 신호 또는 사용자의 버튼 클릭에서만 시작하고, 목록 렌더러는 첫 클릭 때 만든다. 두 차트는 병렬로, 성공하면 한국 날짜 기준 하루 한 번만 받는다. 실패하면 `userData/charts.json`의 지난 목록을 유지한다. 실행 검사는 `chartLoader` 옵션으로 실제 요청을 막는다.
+차트는 시작에 영향을 주지 않아야 한다. 저장된 차트 읽기와 네트워크 요청은 페이지 로딩이 끝나고 5초 뒤(`DesktopApp.refreshChartsAfterLoad`) 또는 사용자의 버튼 클릭에서만 시작하고, 목록 렌더러는 첫 클릭 때 만든다. 두 차트는 병렬로, 성공하면 한국 날짜 기준 하루 한 번만 받는다. 실패하면 `userData/charts.json`의 지난 목록을 유지한다. 실행 검사는 `chartLoader` 옵션으로 실제 요청을 막는다.
 
 `ServiceController.open`은 사이트의 `yt-navigate` 이벤트로 먼저 이동해 재생을 유지한다. 3초 안에 주소가 바뀌지 않으면 페이지를 새로 불러오며, 이때는 재생이 멈춘다. 로그에 `in-page-navigation-ignored`가 남으면 사이트의 이동 방식이 바뀐 것이다. 상단 검색창에서는 복사·붙여넣기 등 편집 키를 서비스로 보내지 않는다.
 

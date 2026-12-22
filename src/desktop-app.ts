@@ -33,7 +33,10 @@ import { PipWindowState } from './main/pip-window-state';
 import { StartupPreferences } from './startup/manager';
 import { FileStartupStore } from './startup/store';
 import type { Destination } from './window-chrome/shortcuts-bar';
+import { MUSIC_URL } from './policy';
 import type { StartupTiming } from './startup-recovery';
+
+const CHARTS_DELAY = 5000;
 
 interface DesktopOptions {
   startup?: StartupPreferences;
@@ -64,6 +67,7 @@ export class DesktopApp {
   private autoPipRequested = false;
   private serviceIdle = false;
   private autoPipTimer?: ReturnType<typeof setTimeout>;
+  private chartsTimer?: ReturnType<typeof setTimeout>;
 
   constructor(private readonly options: DesktopOptions = {}) {
     this.startup =
@@ -79,11 +83,17 @@ export class DesktopApp {
     );
   }
 
-  /** Runs once the page has loaded and gone idle, so charts never compete with startup. */
-  private onServiceIdle(): void {
-    this.serviceIdle = true;
-    this.preparePipWhenReady();
-    void this.charts.refresh();
+  /**
+   * Charts start only after the page has finished loading, plus a pause for it to settle.
+   * A timer is used because a window hidden in the tray never reports being idle.
+   */
+  private refreshChartsAfterLoad(): void {
+    const contents = this.serviceContents;
+    contents.on('did-finish-load', () => {
+      clearTimeout(this.chartsTimer);
+      if (this.quitting || !contents.getURL().startsWith(MUSIC_URL)) return;
+      this.chartsTimer = setTimeout(() => void this.charts.refresh(), CHARTS_DELAY);
+    });
   }
 
   async start(): Promise<void> {
@@ -122,7 +132,10 @@ export class DesktopApp {
     this.service = new ServiceController(
       this.win,
       () => this.quitting,
-      () => this.onServiceIdle(),
+      () => {
+        this.serviceIdle = true;
+        this.preparePipWhenReady();
+      },
       this.serviceContents,
       this.options.startupTiming,
     );
@@ -163,6 +176,7 @@ export class DesktopApp {
       navigate,
       new ChartsPanel(this.win, this.charts, navigate, () => this.serviceContents.focus()),
     );
+    this.refreshChartsAfterLoad();
     // Navigation can use the prepared service IPC while local chrome and keys load.
     this.loadHome();
     try {
@@ -242,6 +256,7 @@ export class DesktopApp {
     this.quitting = true;
     this.autoPipRequested = false;
     clearTimeout(this.autoPipTimer);
+    clearTimeout(this.chartsTimer);
     this.saveState();
     log('quit-requested');
     if (this.tray && !this.tray.isDestroyed()) this.tray.destroy();

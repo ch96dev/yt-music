@@ -73,9 +73,6 @@ export class ChartsPanel {
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', (event) => event.preventDefault());
     this.win.contentView.addChildView(view);
-    this.win.once('closed', () => {
-      if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false });
-    });
     this.onCreate(contents);
     void contents.loadFile(CHARTS_FILE).catch(() => {});
     return view;
@@ -100,13 +97,18 @@ export class ChartsPanel {
         this.navigate(searchDestination(songQuery(song)));
       },
     };
-    for (const [channel, handler] of Object.entries(handlers)) {
+    const listeners = Object.entries(handlers).map(([channel, handler]) => {
       const listener = (event: IpcMainEvent, value: unknown) => {
         if (this.fromPanel(event)) handler(value);
       };
       ipcMain.on(channel, listener);
-      this.win.once('closed', () => ipcMain.removeListener(channel, listener));
-    }
+      return { channel, listener };
+    });
+    this.win.once('closed', () => {
+      for (const { channel, listener } of listeners) ipcMain.removeListener(channel, listener);
+      const contents = this.view?.webContents;
+      if (contents && !contents.isDestroyed()) contents.close({ waitForBeforeUnload: false });
+    });
   }
 
   private fromPanel(event: IpcMainEvent): boolean {
