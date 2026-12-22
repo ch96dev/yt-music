@@ -25,6 +25,7 @@ export function playlistDestination(id: string): Destination {
 export const BAR_SHORTCUTS = new Map<string, Destination>([
   ['korea', searchDestination('Top 100 Songs South Korea')],
   ['idol', searchDestination('K-pop 아이돌 TOP 100')],
+  ['hiphop', searchDestination('한국 힙합 TOP 100')],
   // "My Supermix": the service builds it from the signed-in listening history.
   ['mix', playlistDestination('RDTMAK5uy_kset8DisdE7LSD4TNjEVvrKRTmG7a56sY')],
   ['recommended', { url: MUSIC_URL, endpoint: { browseEndpoint: { browseId: 'FEmusic_home' } } }],
