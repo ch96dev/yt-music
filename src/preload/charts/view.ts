@@ -1,5 +1,6 @@
 import { ipcRenderer } from 'electron';
 import type { ChartView, Song } from '../../charts/model';
+import type { PlaylistView, SyncStatus } from '../../playlists/sync';
 
 let shown = '';
 
@@ -14,6 +15,25 @@ export function showChart(chart: ChartView): void {
   shown = content;
   document.getElementById('songs')!.replaceChildren(...chart.songs.map(songRow));
   document.getElementById('list')!.scrollTop = 0;
+}
+
+const PLAYLIST_TEXT: Record<SyncStatus, string> = {
+  setup: '재생목록을 만들려면 Google에서 받은 권한 파일(JSON)을 선택하세요.',
+  disconnected: 'Google 계정을 연결하면 내 재생목록을 만들고 매일 갱신합니다.',
+  connecting: '브라우저에서 Google 계정 연결을 승인하세요.',
+  syncing: '재생목록을 만들고 있습니다.',
+  waiting: 'YouTube 하루 한도를 다 써서 내일 이어서 채웁니다.',
+  failed: '재생목록을 갱신하지 못했습니다. 다음 실행 때 다시 시도합니다.',
+  ready: '재생목록이 최신입니다.',
+};
+
+export function showPlaylist({ status, songs }: PlaylistView): void {
+  document.getElementById('playlist')!.hidden = !songs;
+  const connect = document.getElementById('connect')!;
+  connect.hidden = status !== 'setup' && status !== 'disconnected';
+  connect.textContent = songs ? '다시 연결' : '재생목록 만들기';
+  document.getElementById('playlist-status')!.textContent =
+    PLAYLIST_TEXT[status] + (songs ? ` (${songs}곡)` : '');
 }
 
 function statusText({ day, status, songs }: ChartView): string {

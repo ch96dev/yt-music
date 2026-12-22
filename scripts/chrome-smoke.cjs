@@ -22,6 +22,9 @@ const checks = [];
 let desktop;
 const chartCalls = [];
 let chartsOffline = false;
+let googleConnected = false;
+let apiCalls = 0;
+let playlists = 0;
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => desktop?.prepareToQuit());
 const until = async (predicate, label) => {
@@ -61,6 +64,20 @@ app
       });
     });
     desktop = new (require('../dist/src/desktop-app').DesktopApp)({
+      google: {
+        hasClient: async () => true,
+        isConnected: async () => googleConnected,
+        connect: async () => {
+          googleConnected = true;
+        },
+        request: async (method, resource, query) => {
+          apiCalls++;
+          if (resource === 'search')
+            return { status: 200, body: { items: [{ id: { videoId: query.q }, snippet: {} }] } };
+          if (resource === 'playlists') return { status: 200, body: { id: `PL-${++playlists}` } };
+          return { status: 200, body: { id: `item-${apiCalls}`, items: [] } };
+        },
+      },
       chartLoader: async (genre) => {
         chartCalls.push({ genre, loading: desktop.serviceContents.isLoading() });
         await delay(300);
@@ -289,6 +306,33 @@ app
         await until(() => !view.getVisible() && service.isFocused(), 'Escape closes the chart');
       },
     );
+    await check('connecting makes playlists that the bar buttons then open directly', async () => {
+      assert.equal(apiCalls, 0);
+      await click('[data-shortcut="hiphop"]');
+      const view = win.contentView.children[2];
+      const chart = (code) => view.webContents.executeJavaScript(code, true);
+      await until(() => chart("!document.getElementById('connect').hidden"), 'connect button');
+      assert.equal(await chart("document.getElementById('playlist').hidden"), true);
+      await chart('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+      fs.writeFileSync(
+        path.join(output, 'charts-connect.png'),
+        (await view.webContents.capturePage()).toPNG(),
+      );
+      await chart("document.getElementById('connect').click()");
+      await until(() => desktop.playlists.view('kayo').status === 'ready', 'playlists synced');
+      assert.equal(playlists, 2);
+      assert.equal(desktop.playlists.view('hiphop').songs, 100);
+      await page(
+        "document.querySelector('ytmusic-app').addEventListener('yt-navigate',e=>{const b=e.detail.endpoint.browseEndpoint?.browseId;if(b)history.pushState({},'','/playlist?list='+b.slice(2))});true",
+      );
+      await click('[data-shortcut="kayo"]');
+      await until(
+        () => new URL(service.getURL()).searchParams.get('list') === 'PL-2',
+        'own playlist opened',
+      );
+      assert.equal(view.getVisible(), false);
+      assert.equal(await page('window.chartKept'), true);
+    });
     await check(
       'F10 and arrow keys reach each title action and Escape returns player focus',
       async () => {

@@ -9,7 +9,12 @@ import {
 import { CHARTS_FILE, CHARTS_PRELOAD, CHARTS_URL } from '../app-paths';
 import { songQuery, type ChartId, type Song } from '../charts/model';
 import type { ChartUpdater } from '../charts/updater';
-import { searchDestination, type Destination } from '../window-chrome/shortcuts-bar';
+import type { PlaylistSync } from '../playlists/sync';
+import {
+  playlistDestination,
+  searchDestination,
+  type Destination,
+} from '../window-chrome/shortcuts-bar';
 import { CHROME_THEME } from '../window-chrome/theme';
 
 /** Local chart list shown over the player. Its renderer is created on first use, not at startup. */
@@ -24,15 +29,33 @@ export class ChartsPanel {
   constructor(
     private readonly win: BrowserWindow,
     private readonly updater: ChartUpdater,
+    private readonly playlists: PlaylistSync,
+    private readonly refresh: () => void,
     private readonly navigate: (destination: Destination) => void,
     private readonly focusService: () => void,
   ) {
     updater.onChange = () => this.publish();
+    playlists.onChange = () => this.publish();
     this.watchMessages();
   }
 
   get active(): ChartId | undefined {
     return this.current;
+  }
+
+  /** Play the user's playlist once it exists; until then show the chart itself. */
+  async select(id: ChartId): Promise<void> {
+    const playlist = await this.playlists.playlistId(id);
+    if (this.win.isDestroyed()) return;
+    // A lost connection needs the panel, where the user can connect again.
+    if (playlist && this.playlists.view(id).status !== 'disconnected') this.openPlaylist(playlist);
+    else this.open(id);
+  }
+
+  private openPlaylist(id: string): void {
+    this.hide();
+    this.focusService();
+    this.navigate(playlistDestination(id));
   }
 
   open(id: ChartId): void {
@@ -41,7 +64,7 @@ export class ChartsPanel {
     view.setVisible(true);
     view.webContents.focus();
     // Also covers a day change while the app stays open.
-    void this.updater.refresh();
+    this.refresh();
     this.publish();
     this.onVisibilityChange();
   }
@@ -86,9 +109,11 @@ export class ChartsPanel {
         this.focusService();
       },
       'charts:retry': () => {
-        void this.updater.refresh();
+        this.refresh();
         this.publish();
       },
+      'charts:connect': () => void this.playlists.connect(),
+      'charts:playlist': () => void this.showPlaylist(),
       'charts:play': (index: unknown) => {
         const song = typeof index === 'number' ? this.shown[index] : undefined;
         if (!song) return;
@@ -111,6 +136,12 @@ export class ChartsPanel {
     });
   }
 
+  private async showPlaylist(): Promise<void> {
+    if (!this.current) return;
+    const playlist = await this.playlists.playlistId(this.current);
+    if (playlist) this.openPlaylist(playlist);
+  }
+
   private fromPanel(event: IpcMainEvent): boolean {
     const contents = this.view?.webContents;
     return (
@@ -127,6 +158,6 @@ export class ChartsPanel {
     if (!this.current || !contents || contents.isDestroyed()) return;
     const chart = this.updater.view(this.current);
     this.shown = chart.songs;
-    contents.send('charts:state', chart);
+    contents.send('charts:state', chart, this.playlists.view(this.current));
   }
 }

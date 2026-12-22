@@ -4,6 +4,7 @@ import {
   chartPeriod,
   parseChart,
   readSnapshot,
+  type Chart,
   type ChartId,
   type ChartSnapshot,
   type ChartView,
@@ -41,6 +42,10 @@ export class ChartUpdater {
       songs: chart?.songs ?? [],
       status: this.failed.has(id) ? 'failed' : this.running ? 'loading' : 'ready',
     };
+  }
+
+  chart(id: ChartId): Chart | undefined {
+    return this.snapshot?.[id];
   }
 
   /** Each chart is requested at most once per Korean calendar day after it succeeds. */

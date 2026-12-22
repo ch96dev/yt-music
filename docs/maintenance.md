@@ -116,6 +116,8 @@ WSL 소스를 수정한 뒤 `python3 scripts/sync-windows.py`로 Windows 사본�
 
 차트는 시작에 영향을 주지 않아야 한다. 저장된 차트 읽기와 네트워크 요청은 페이지 로딩이 끝나고 5초 뒤(`DesktopApp.refreshChartsAfterLoad`) 또는 사용자의 버튼 클릭에서만 시작하고, 목록 렌더러는 첫 클릭 때 만든다. 두 차트는 병렬로, 성공하면 한국 날짜 기준 하루 한 번만 받는다. 실패하면 `userData/charts.json`의 지난 목록을 유지한다. 실행 검사는 `chartLoader` 옵션으로 실제 요청을 막는다.
 
+Google 계정을 연결하면 차트를 내 비공개 재생목록으로 만들고, 상단 버튼은 그 재생목록을 연다. 동기화 순서·한도 처리·삭제 규칙은 `src/playlists/sync.ts`, 공식 YouTube Data API 호출과 영상 선택은 `src/playlists/youtube-api.ts`, 브라우저 승인과 토큰 보관은 `src/main/google-account.ts`에 있다. 권한 파일 `google-client.json`과 Windows 암호화로 저장한 `google-token.bin`은 `userData`에만 두고 저장소에 넣지 않는다. 앱이 넣지 않은 곡은 지우지 않으며, 하루 한도를 넘으면 진행 상태를 `playlists.json`에 남기고 다음 실행 때 이어서 한다. `smoke:google`은 모의 서버로 승인·갱신·만료를 검사한다.
+
 `ServiceController.open`은 사이트의 `yt-navigate` 이벤트로 먼저 이동해 재생을 유지한다. 3초 안에 주소가 바뀌지 않으면 페이지를 새로 불러오며, 이때는 재생이 멈춘다. 로그에 `in-page-navigation-ignored`가 남으면 사이트의 이동 방식이 바뀐 것이다. 상단 검색창에서는 복사·붙여넣기 등 편집 키를 서비스로 보내지 않는다.
 
 ## PiP 색상 변경

@@ -24,6 +24,7 @@
     "smoke:startup-options": "npm run compile && electron scripts/startup-options-smoke.cjs",
     "smoke:tray-startup": "npm run compile && electron scripts/tray-startup-smoke.cjs",
     "smoke:startup-performance": "npm run compile && electron scripts/startup-performance-smoke.cjs",
+    "smoke:google": "npm run compile && electron scripts/google-smoke.cjs",
     "smoke:locales": "node scripts/locale-smoke.cjs"
   },
   "devDependencies": {

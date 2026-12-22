@@ -99,7 +99,7 @@ export class WindowChrome {
     const shortcut = (event: IpcMainEvent, id: unknown) => {
       if (!this.fromChrome(event) || typeof id !== 'string') return;
       if (isChartId(id)) {
-        this.charts.open(id);
+        void this.charts.select(id);
         return;
       }
       const destination = BAR_SHORTCUTS.get(id);

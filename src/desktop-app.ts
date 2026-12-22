@@ -1,5 +1,6 @@
 import {
   app,
+  dialog,
   globalShortcut,
   nativeTheme,
   type BrowserWindow,
@@ -17,7 +18,10 @@ import { loadAppIcon } from './app-icon';
 import { PipWindow } from './pip-window';
 import type { AppActions } from './main/app-actions';
 import { createAppCommands } from './main/app-commands';
-import { FileChartStore } from './charts/store';
+import { JsonFileStore } from './json-file-store';
+import { GoogleAccount } from './main/google-account';
+import { PlaylistSync, type PlaylistAccount } from './playlists/sync';
+import { YouTubeApi, type ApiRequest } from './playlists/youtube-api';
 import { ChartUpdater, type ChartLoader } from './charts/updater';
 import { loadTjChart } from './main/chart-source';
 import { ChartsPanel } from './main/charts-panel';
@@ -43,6 +47,7 @@ interface DesktopOptions {
   trayFactory?: typeof createTray;
   startupTiming?: StartupTiming;
   chartLoader?: ChartLoader;
+  google?: PlaylistAccount & { request: ApiRequest };
 }
 
 export class DesktopApp {
@@ -60,6 +65,7 @@ export class DesktopApp {
   private service?: ServiceController;
   readonly startup: StartupPreferences;
   private readonly charts: ChartUpdater;
+  private readonly playlists: PlaylistSync;
   private readonly pipState = new PipWindowState();
   private ready = false;
   private restoreRequested = false;
@@ -77,10 +83,33 @@ export class DesktopApp {
         new WindowsLoginItem(),
       );
     this.charts = new ChartUpdater(
-      new FileChartStore(path.join(app.getPath('userData'), 'charts.json')),
+      new JsonFileStore(path.join(app.getPath('userData'), 'charts.json')),
       options.chartLoader || loadTjChart,
       log,
     );
+    const google =
+      options.google || new GoogleAccount(app.getPath('userData'), () => this.chooseGoogleClient());
+    this.playlists = new PlaylistSync(
+      google,
+      new YouTubeApi(google.request),
+      new JsonFileStore(path.join(app.getPath('userData'), 'playlists.json')),
+      (id) => this.charts.chart(id),
+      log,
+    );
+  }
+
+  private async refreshCharts(): Promise<void> {
+    await this.charts.refresh();
+    if (!this.quitting) await this.playlists.run();
+  }
+
+  private async chooseGoogleClient(): Promise<string | undefined> {
+    const result = await dialog.showOpenDialog(this.win, {
+      title: 'Google 권한 파일 선택',
+      filters: [{ name: 'JSON', extensions: ['json'] }],
+      properties: ['openFile'],
+    });
+    return result.filePaths[0];
   }
 
   /**
@@ -92,7 +121,7 @@ export class DesktopApp {
     contents.on('did-finish-load', () => {
       clearTimeout(this.chartsTimer);
       if (this.quitting || !contents.getURL().startsWith(MUSIC_URL)) return;
-      this.chartsTimer = setTimeout(() => void this.charts.refresh(), CHARTS_DELAY);
+      this.chartsTimer = setTimeout(() => void this.refreshCharts(), CHARTS_DELAY);
     });
   }
 
@@ -174,7 +203,14 @@ export class DesktopApp {
       commands,
       !!this.tray,
       navigate,
-      new ChartsPanel(this.win, this.charts, navigate, () => this.serviceContents.focus()),
+      new ChartsPanel(
+        this.win,
+        this.charts,
+        this.playlists,
+        () => void this.refreshCharts(),
+        navigate,
+        () => this.serviceContents.focus(),
+      ),
     );
     this.refreshChartsAfterLoad();
     // Navigation can use the prepared service IPC while local chrome and keys load.
@@ -257,6 +293,7 @@ export class DesktopApp {
     this.autoPipRequested = false;
     clearTimeout(this.autoPipTimer);
     clearTimeout(this.chartsTimer);
+    this.playlists.stop();
     this.saveState();
     log('quit-requested');
     if (this.tray && !this.tray.isDestroyed()) this.tray.destroy();
