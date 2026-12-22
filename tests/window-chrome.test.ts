@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { chromeLayout } from '../src/window-chrome/layout';
 import { createCommands, TITLE_ACTIONS } from '../src/window-chrome/commands';
 import { shortcutAction } from '../src/window-chrome/shortcuts';
@@ -77,4 +78,10 @@ test('search text is bounded, encoded and matched regardless of space encoding',
     true,
   );
   assert.equal(isAtDestination('https://music.youtube.com/search?q=a', destination), false);
+});
+
+test('every bar button has a destination and every destination has a button', () => {
+  const html = readFileSync('assets/chrome.html', 'utf8');
+  const buttons = Array.from(html.matchAll(/data-shortcut="([^"]+)"/g), (match) => match[1]);
+  assert.deepEqual(buttons, [...BAR_SHORTCUTS.keys()]);
 });

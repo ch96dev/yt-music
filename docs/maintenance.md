@@ -110,7 +110,7 @@ WSL 소스를 수정한 뒤 `python3 scripts/sync-windows.py`로 Windows 사본�
 
 ## 바로가기 줄
 
-목적지는 `src/window-chrome/shortcuts-bar.ts`의 `BAR_SHORTCUTS`에서 관리하고, 버튼 문구는 `assets/chrome.html`의 같은 `data-shortcut` 항목에서 수정한다. 차트 세 개는 검색으로 연결한다. 특정 재생목록에 고정하려면 주소의 `list=` 값을 `playlistDestination('...')`에 넣는다.
+목적지는 `src/window-chrome/shortcuts-bar.ts`의 `BAR_SHORTCUTS`에서 관리하고, 버튼 문구는 `assets/chrome.html`의 같은 `data-shortcut` 항목에서 수정한다. 차트 두 개는 검색으로 연결한다. 특정 재생목록에 고정하려면 주소의 `list=` 값을 `playlistDestination('...')`에 넣는다.
 
 `ServiceController.open`은 사이트의 `yt-navigate` 이벤트로 먼저 이동해 재생을 유지한다. 3초 안에 주소가 바뀌지 않으면 페이지를 새로 불러오며, 이때는 재생이 멈춘다. 로그에 `in-page-navigation-ignored`가 남으면 사이트의 이동 방식이 바뀐 것이다. 상단 검색창에서는 복사·붙여넣기 등 편집 키를 서비스로 보내지 않는다.
 

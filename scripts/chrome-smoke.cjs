@@ -163,9 +163,9 @@ app
         await page(
           "window.kept=true;document.querySelector('ytmusic-app').addEventListener('yt-navigate',e=>{const q=e.detail.endpoint.searchEndpoint?.query;if(q)history.pushState({},'','/search?q='+encodeURIComponent(q))});true",
         );
-        await click('[data-shortcut="billboard"]');
+        await click('[data-shortcut="korea"]');
         await until(
-          () => local("document.querySelector('[aria-current]')?.dataset.shortcut==='billboard'"),
+          () => local("document.querySelector('[aria-current]')?.dataset.shortcut==='korea'"),
           'active shortcut',
         );
         assert.equal(await page('window.kept'), true);

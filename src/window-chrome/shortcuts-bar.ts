@@ -24,7 +24,6 @@ export function playlistDestination(id: string): Destination {
 // playlistDestination('<the list= value from the playlist address>').
 export const BAR_SHORTCUTS = new Map<string, Destination>([
   ['korea', searchDestination('Top 100 Songs South Korea')],
-  ['billboard', searchDestination('Billboard Hot 100')],
   ['idol', searchDestination('K-pop 아이돌 TOP 100')],
   // "My Supermix": the service builds it from the signed-in listening history.
   ['mix', playlistDestination('RDTMAK5uy_kset8DisdE7LSD4TNjEVvrKRTmG7a56sY')],
