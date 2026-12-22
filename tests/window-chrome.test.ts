@@ -11,6 +11,7 @@ import {
   parseSearchQuery,
   searchDestination,
 } from '../src/window-chrome/shortcuts-bar';
+import { CHART_IDS } from '../src/charts/model';
 import { isAllowedNavigation } from '../src/policy';
 import { isSettingsCommand, SETTINGS_TABS } from '../src/settings/model';
 
@@ -83,5 +84,5 @@ test('search text is bounded, encoded and matched regardless of space encoding',
 test('every bar button has a destination and every destination has a button', () => {
   const html = readFileSync('assets/chrome.html', 'utf8');
   const buttons = Array.from(html.matchAll(/data-shortcut="([^"]+)"/g), (match) => match[1]);
-  assert.deepEqual(buttons, [...BAR_SHORTCUTS.keys()]);
+  assert.deepEqual(buttons.sort(), [...BAR_SHORTCUTS.keys(), ...CHART_IDS].sort());
 });

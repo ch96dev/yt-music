@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>차트</title>
+    <link rel="stylesheet" href="charts.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1 id="title"></h1>
+        <p id="status" role="status"></p>
+      </div>
+      <button type="button" id="retry" hidden>다시 시도</button>
+      <button type="button" id="close" title="닫기 (Esc)">닫기</button>
+    </header>
+    <main id="list">
+      <ol id="songs"></ol>
+    </main>
+  </body>
+</html>

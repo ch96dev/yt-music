@@ -15,6 +15,10 @@ export const CHROME_FILE = path.join(assetsDirectory, 'chrome.html');
 export const CHROME_URL = pathToFileURL(CHROME_FILE).href;
 export const CHROME_PRELOAD = path.join(__dirname, 'chrome-preload.js');
 
+export const CHARTS_FILE = path.join(assetsDirectory, 'charts.html');
+export const CHARTS_URL = pathToFileURL(CHARTS_FILE).href;
+export const CHARTS_PRELOAD = path.join(__dirname, 'charts-preload.js');
+
 export const SETTINGS_FILE = path.join(assetsDirectory, 'settings.html');
 export const SETTINGS_URL = pathToFileURL(SETTINGS_FILE).href;
 export const SETTINGS_PRELOAD = path.join(__dirname, 'settings-preload.js');

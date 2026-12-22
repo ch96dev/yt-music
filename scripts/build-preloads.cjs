@@ -10,6 +10,7 @@ build({
     'src/pip-preload.ts',
     'src/chrome-preload.ts',
     'src/settings-preload.ts',
+    'src/charts-preload.ts',
   ],
   outdir: 'dist/src',
   bundle: true,

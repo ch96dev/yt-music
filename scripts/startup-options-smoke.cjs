@@ -70,6 +70,7 @@ const start = async (options = {}, extra = {}) => {
   write('startup-settings', { ...defaultStartupSettings(), ...options });
   write('window-state', { x: 100, y: 100, width: 1000, height: 720, maximized: false });
   desktop = new DesktopApp({
+    chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
     startup: new StartupPreferences(new FileStartupStore(file('startup-settings')), fakeLogin),
     ...extra,
   });
@@ -182,6 +183,7 @@ app
             maximized: true,
           });
           desktop = new DesktopApp({
+            chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
             startup: new StartupPreferences(
               new FileStartupStore(file('startup-settings')),
               fakeLogin,
@@ -240,6 +242,7 @@ app
         await stop();
         write('startup-settings', { ...defaultStartupSettings(), startInTray: true });
         desktop = new DesktopApp({
+          chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
           startup: new StartupPreferences(
             new FileStartupStore(file('startup-settings')),
             fakeLogin,

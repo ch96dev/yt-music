@@ -81,7 +81,10 @@ const start = async (nextMode, options = {}, startupTiming = timing) => {
       ...options,
     }),
   );
-  desktop = new DesktopApp({ startupTiming: startupTiming || undefined });
+  desktop = new DesktopApp({
+    chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
+    startupTiming: startupTiming || undefined,
+  });
   await desktop.start();
 };
 const assertServiceHost = () => {

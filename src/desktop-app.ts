@@ -17,6 +17,10 @@ import { loadAppIcon } from './app-icon';
 import { PipWindow } from './pip-window';
 import type { AppActions } from './main/app-actions';
 import { createAppCommands } from './main/app-commands';
+import { FileChartStore } from './charts/store';
+import { ChartUpdater, type ChartLoader } from './charts/updater';
+import { loadTjChart } from './main/chart-source';
+import { ChartsPanel } from './main/charts-panel';
 import { createBrowserSession } from './main/browser-session';
 import { log } from './main/logger';
 import { createMainWindow } from './main/main-window';
@@ -28,12 +32,14 @@ import { WindowsLoginItem } from './main/login-item';
 import { PipWindowState } from './main/pip-window-state';
 import { StartupPreferences } from './startup/manager';
 import { FileStartupStore } from './startup/store';
+import type { Destination } from './window-chrome/shortcuts-bar';
 import type { StartupTiming } from './startup-recovery';
 
 interface DesktopOptions {
   startup?: StartupPreferences;
   trayFactory?: typeof createTray;
   startupTiming?: StartupTiming;
+  chartLoader?: ChartLoader;
 }
 
 export class DesktopApp {
@@ -50,6 +56,7 @@ export class DesktopApp {
   private readonly windowState = new WindowStateManager();
   private service?: ServiceController;
   readonly startup: StartupPreferences;
+  private readonly charts: ChartUpdater;
   private readonly pipState = new PipWindowState();
   private ready = false;
   private restoreRequested = false;
@@ -65,6 +72,18 @@ export class DesktopApp {
         new FileStartupStore(path.join(app.getPath('userData'), 'startup-settings.json')),
         new WindowsLoginItem(),
       );
+    this.charts = new ChartUpdater(
+      new FileChartStore(path.join(app.getPath('userData'), 'charts.json')),
+      options.chartLoader || loadTjChart,
+      log,
+    );
+  }
+
+  /** Runs once the page has loaded and gone idle, so charts never compete with startup. */
+  private onServiceIdle(): void {
+    this.serviceIdle = true;
+    this.preparePipWhenReady();
+    void this.charts.refresh();
   }
 
   async start(): Promise<void> {
@@ -103,10 +122,7 @@ export class DesktopApp {
     this.service = new ServiceController(
       this.win,
       () => this.quitting,
-      () => {
-        this.serviceIdle = true;
-        this.preparePipWhenReady();
-      },
+      () => this.onServiceIdle(),
       this.serviceContents,
       this.options.startupTiming,
     );
@@ -137,15 +153,15 @@ export class DesktopApp {
       !!this.tray,
       this.startup,
     );
+    const navigate = (destination: Destination) => void this.service?.open(destination);
     this.chrome = new WindowChrome(
       this.win,
       serviceView,
       chromeView,
       commands,
       !!this.tray,
-      (destination) => {
-        void this.service?.open(destination);
-      },
+      navigate,
+      new ChartsPanel(this.win, this.charts, navigate, () => this.serviceContents.focus()),
     );
     // Navigation can use the prepared service IPC while local chrome and keys load.
     this.loadHome();

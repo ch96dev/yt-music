@@ -18,7 +18,9 @@ app
     await session
       .fromPartition('persist:youtube-music')
       .protocol.handle('https', () => new Response('', { status: 503 }));
-    desktop = new (require('../dist/src/desktop-app').DesktopApp)();
+    desktop = new (require('../dist/src/desktop-app').DesktopApp)({
+      chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
+    });
     await desktop.start();
     await session.fromPartition('persist:youtube-music').protocol.unhandle('https');
     const result = await require('./pip-scenarios.cjs')({

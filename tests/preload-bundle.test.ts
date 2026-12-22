@@ -22,6 +22,7 @@ test('all bundled preloads initialize with only the sandbox-supported Electron i
   loadPreload('pip-preload.js');
   loadPreload('chrome-preload.js');
   loadPreload('settings-preload.js');
+  loadPreload('charts-preload.js');
 });
 
 test('bundled player command runs after serialization without its preload scope', async () => {

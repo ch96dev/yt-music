@@ -20,6 +20,8 @@ fs.mkdirSync(output, { recursive: true });
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const checks = [];
 let desktop;
+const chartCalls = [];
+let chartsOffline = false;
 app.on('window-all-closed', () => {});
 app.on('before-quit', () => desktop?.prepareToQuit());
 const until = async (predicate, label) => {
@@ -58,8 +60,24 @@ app
         headers: { 'content-type': 'text/html' },
       });
     });
-    desktop = new (require('../dist/src/desktop-app').DesktopApp)();
+    desktop = new (require('../dist/src/desktop-app').DesktopApp)({
+      chartLoader: async (genre) => {
+        chartCalls.push({ genre, loading: desktop.serviceContents.isLoading() });
+        await delay(300);
+        if (chartsOffline) throw new Error('offline');
+        return {
+          resultData: {
+            items: Array.from({ length: 100 }, (_, i) => ({
+              rank: String(i + 1),
+              indexTitle: `곡 ${genre}-${i + 1}(부제)`,
+              indexSong: '가수(Feat.손님)',
+            })),
+          },
+        };
+      },
+    });
     await desktop.start();
+    assert.deepEqual(chartCalls, [], 'charts must not run during startup');
     const { win, chromeContents: chrome, serviceContents: service } = desktop;
     chrome.setBackgroundThrottling(false);
     const serviceView = win.contentView.children.find((view) => view.webContents === service);
@@ -161,7 +179,7 @@ app
       'shortcuts and search use in-page navigation, falling back to a page load',
       async () => {
         await page(
-          "window.kept=true;document.querySelector('ytmusic-app').addEventListener('yt-navigate',e=>{const q=e.detail.endpoint.searchEndpoint?.query;if(q)history.pushState({},'','/search?q='+encodeURIComponent(q))});true",
+          "window.kept=true;document.querySelector('ytmusic-app').addEventListener('yt-navigate',e=>{const q=e.detail.endpoint.searchEndpoint?.query;const b=e.detail.endpoint.browseEndpoint?.browseId;if(q)history.pushState({},'','/search?q='+encodeURIComponent(q));if(b?.startsWith('VLPL'))history.pushState({},'','/playlist?list='+b.slice(2))});true",
         );
         await click('[data-shortcut="korea"]');
         await until(
@@ -213,6 +231,62 @@ app
         );
         assert.equal(await page('window.kept'), undefined);
         await until(() => desktop.playback.state.available, 'media after fallback');
+      },
+    );
+    await check(
+      'charts wait for the loaded page and open without touching the player',
+      async () => {
+        await until(() => chartCalls.length === 2, 'background charts');
+        assert.deepEqual(chartCalls.map((call) => call.genre).sort(), ['1', '10']);
+        assert.ok(chartCalls.every((call) => !call.loading));
+        await until(() => desktop.charts.view('kayo').songs.length === 100, 'charts stored');
+        // The list renderer exists only after the first click.
+        assert.equal(win.contentView.children.length, 2);
+        await page(
+          "window.chartKept=true;document.querySelector('ytmusic-app').addEventListener('yt-navigate',e=>{const q=e.detail.endpoint.searchEndpoint?.query;if(q)history.pushState({},'','/search?q='+encodeURIComponent(q))});document.getElementById('media').loop=true;document.getElementById('media').play();true",
+        );
+        await until(() => page("!document.getElementById('media').paused"), 'music playing');
+        const before = service.getURL();
+        await click('[data-shortcut="hiphop"]');
+        const view = win.contentView.children[2];
+        const chart = (code) => view.webContents.executeJavaScript(code, true);
+        await until(
+          async () =>
+            !view.webContents.isLoading() &&
+            (await chart("document.querySelectorAll('#songs li').length")) === 100,
+          'chart list',
+        );
+        assert.equal(chartCalls.length, 2);
+        assert.equal(service.getURL(), before);
+        assert.deepEqual(view.getBounds(), serviceView.getBounds());
+        assert.equal(
+          await local("document.querySelector('[aria-current]').dataset.shortcut"),
+          'hiphop',
+        );
+        await chart('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+        fs.writeFileSync(
+          path.join(output, 'charts.png'),
+          (await view.webContents.capturePage()).toPNG(),
+        );
+        await click('[data-shortcut="kayo"]');
+        await until(
+          () => chart("document.querySelector('.song').textContent.startsWith('곡 1-1(')"),
+          'other chart',
+        );
+        ipcMain.emit('charts:play', { sender: service, senderFrame: service.mainFrame }, 0);
+        assert.equal(view.getVisible(), true);
+        await chart("document.querySelectorAll('#songs button')[1].click()");
+        await until(
+          () => new URL(service.getURL()).searchParams.get('q') === '곡 1-2 가수',
+          'song search',
+        );
+        assert.equal(view.getVisible(), false);
+        assert.equal(await page('window.chartKept'), true);
+        assert.equal(await page("document.getElementById('media').paused"), false);
+        await click('[data-shortcut="kayo"]');
+        view.webContents.focus();
+        keys(view.webContents, 'Escape');
+        await until(() => !view.getVisible() && service.isFocused(), 'Escape closes the chart');
       },
     );
     await check(

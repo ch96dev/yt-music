@@ -64,7 +64,9 @@ app
         headers: { 'content-type': 'text/html' },
       });
     });
-    desktop = new (require('../dist/src/desktop-app').DesktopApp)();
+    desktop = new (require('../dist/src/desktop-app').DesktopApp)({
+      chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
+    });
     await desktop.start();
     const service = desktop.serviceContents;
     const page = (code) => service.executeJavaScript(code, true);

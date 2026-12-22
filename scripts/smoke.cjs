@@ -49,7 +49,9 @@ app
       { urls: ['https://music.youtube.com/*'] },
       (_details, callback) => callback({ cancel: block }),
     );
-    desktop = new DesktopApp();
+    desktop = new DesktopApp({
+      chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
+    });
     await desktop.start();
     const win = desktop.win,
       contents = desktop.serviceContents;

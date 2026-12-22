@@ -8,6 +8,7 @@ import {
   type WebContentsView,
 } from 'electron';
 import { CHROME_FILE, CHROME_URL } from '../app-paths';
+import { isChartId } from '../charts/model';
 import { createCommands, TITLE_ACTIONS } from '../window-chrome/commands';
 import { chromeLayout } from '../window-chrome/layout';
 import { EDIT_ACTIONS, shortcutAction } from '../window-chrome/shortcuts';
@@ -18,6 +19,7 @@ import {
   searchDestination,
   type Destination,
 } from '../window-chrome/shortcuts-bar';
+import type { ChartsPanel } from './charts-panel';
 import { CHROME_THEME } from '../window-chrome/theme';
 import type { ChromeState } from '../window-chrome/state';
 
@@ -31,12 +33,15 @@ export class WindowChrome {
     private readonly actions: Record<string, () => void>,
     canHide: boolean,
     private readonly navigate: (destination: Destination) => void,
+    private readonly charts: ChartsPanel,
   ) {
     this.commands = createCommands(canHide);
     Menu.setApplicationMenu(null);
     this.watchMessages();
     this.watchKeyboard(serviceView.webContents);
     this.watchKeyboard(chromeView.webContents);
+    charts.onCreate = (contents) => this.watchKeyboard(contents);
+    charts.onVisibilityChange = () => this.publish();
     chromeView.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     chromeView.webContents.on('will-navigate', (event) => event.preventDefault());
     chromeView.webContents.on('will-redirect', (event) => event.preventDefault());
@@ -58,11 +63,13 @@ export class WindowChrome {
   execute(id: string): void {
     const command = this.commands.find((command) => command.id === id);
     if (!command || command.enabled === false) return;
+    if (id === 'home' || id === 'reload') this.charts.hide();
     this.serviceView.webContents.focus();
     this.actions[id]?.();
   }
 
   private open(destination: Destination): void {
+    this.charts.hide();
     this.serviceView.webContents.focus();
     this.navigate(destination);
   }
@@ -91,6 +98,10 @@ export class WindowChrome {
     };
     const shortcut = (event: IpcMainEvent, id: unknown) => {
       if (!this.fromChrome(event) || typeof id !== 'string') return;
+      if (isChartId(id)) {
+        this.charts.open(id);
+        return;
+      }
       const destination = BAR_SHORTCUTS.get(id);
       if (destination) this.open(destination);
     };
@@ -131,7 +142,7 @@ export class WindowChrome {
         this.chromeView.webContents.focus();
         this.chromeView.webContents.send('chrome:focus-search');
       } else if (action) {
-        if (contents === this.chromeView.webContents && EDIT_ACTIONS.has(action)) return;
+        if (contents !== this.serviceView.webContents && EDIT_ACTIONS.has(action)) return;
         event.preventDefault();
         this.execute(action);
       }
@@ -144,6 +155,7 @@ export class WindowChrome {
     const bounds = chromeLayout(width, height);
     this.serviceView.setBounds(bounds.service);
     this.chromeView.setBounds(bounds.chrome);
+    this.charts.setBounds(bounds.service);
   }
 
   private publish(): void {
@@ -157,7 +169,7 @@ export class WindowChrome {
       appName: APP_NAME,
       focused: this.win.isFocused(),
       fullScreen: this.win.isFullScreen(),
-      activeShortcut: activeShortcut(this.serviceView.webContents.getURL()),
+      activeShortcut: this.charts.active ?? activeShortcut(this.serviceView.webContents.getURL()),
       theme: CHROME_THEME,
     };
     this.chromeView.webContents.send('chrome:state', state);

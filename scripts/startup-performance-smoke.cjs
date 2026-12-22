@@ -72,7 +72,9 @@ const start = (options = {}, offline = false) => {
       ...options,
     }),
   );
-  desktop = new DesktopApp();
+  desktop = new DesktopApp({
+    chartLoader: () => Promise.reject(new Error('No chart traffic in tests')),
+  });
   clock = performance.now();
   starting = desktop.start().then(() => {
     marks.startFinishedMs = stamp();
@@ -192,9 +194,7 @@ app
         assert.equal(desktop.win.isVisible(), true);
         const chromeId = desktop.chromeContents.id;
         mode = 'ready';
-        await desktop.serviceContents.executeJavaScript(
-          'document.getElementById("retry").click()',
-        );
+        await desktop.serviceContents.executeJavaScript('document.getElementById("retry").click()');
         await until(() => ready === 1, 'error recovery');
         assert.equal(desktop.chromeContents.id, chromeId);
         assert.equal(requests, 2);

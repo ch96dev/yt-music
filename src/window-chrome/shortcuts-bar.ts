@@ -20,12 +20,10 @@ export function playlistDestination(id: string): Destination {
   };
 }
 
-// Charts open as searches. To pin one, replace searchDestination('...') with
-// playlistDestination('<the list= value from the playlist address>').
+// Genre charts have no playlist and open in the local chart panel: see charts/model.ts.
 export const BAR_SHORTCUTS = new Map<string, Destination>([
-  ['korea', searchDestination('Top 100 Songs South Korea')],
-  ['idol', searchDestination('K-pop 아이돌 TOP 100')],
-  ['hiphop', searchDestination('한국 힙합 TOP 100')],
+  // "Top 100 Songs South Korea", the service's own chart.
+  ['korea', playlistDestination('PL4fGSI1pDJn6jXS_Tv_N9B8Z0HTRVJE0m')],
   // "My Supermix": the service builds it from the signed-in listening history.
   ['mix', playlistDestination('RDTMAK5uy_kset8DisdE7LSD4TNjEVvrKRTmG7a56sY')],
   ['recommended', { url: MUSIC_URL, endpoint: { browseEndpoint: { browseId: 'FEmusic_home' } } }],
