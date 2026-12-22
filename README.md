@@ -1,4 +1,4 @@
-# YT Music Player 0.2.10
+# YT Music Player 0.2.11
 
 원본 YouTube Music 재생과 양방향으로 동기화되는 Windows x64 Electron 앱이다. PiP는 별도의 음악을 재생하지 않는다.
 
@@ -11,7 +11,7 @@
 - `scripts/`: Windows 설치 빌드, WSL→Windows 동기화, 패키지 감사와 기본 회귀 검사 도구.
 - `tests/`: 로직·상태·IPC 경계 회귀 검사 소스.
 
-유지보수 소스·자산·설정·문서·테스트·빌드 도구와 요청한 테스트 실행 파일을 보관한다. `node_modules`, `dist`, `.cache`는 검사·빌드 시 재생성되며 정리할 수 있다. `out`과 `out-<label>`은 실행·설치 산출물, `artifacts`는 검사·빌드 기록이다. 실행 중인 이전 테스트 앱의 폴더는 삭제하지 않는다. 기존 로그인 프로필은 정리 대상이 아니다. 최신 배포본은 `out-0.2.10`만 보관한다. 이전 `out`·`out-0.2.x`, 과거 검사 산출물, 최신 배포의 재생성 가능한 `.nupkg`·`RELEASES`·`make-results`는 정리했다. 검증 기록은 `artifacts/optimization-build`와 `artifacts/release`에 남기며, 변경 이력에 나오는 과거 출력 경로는 당시 기록이다. 다시 개발하거나 빌드할 때 각 환경에서 `npm ci`로 의존성을 설치한다.
+유지보수 소스·자산·설정·문서·테스트·빌드 도구와 요청한 테스트 실행 파일을 보관한다. `node_modules`, `dist`, `.cache`는 검사·빌드 시 재생성되며 정리할 수 있다. `out`과 `out-<label>`은 실행·설치 산출물, `artifacts`는 검사·빌드 기록이다. 실행 중인 이전 테스트 앱의 폴더는 삭제하지 않는다. 기존 로그인 프로필은 정리 대상이 아니다. 최신 배포본은 `out-0.2.11`만 보관한다. 이전 `out`·`out-0.2.x`, 과거 검사 산출물, 최신 배포의 재생성 가능한 `.nupkg`·`RELEASES`·`make-results`는 정리했다. 검증 기록은 `artifacts/optimization-build`와 `artifacts/release`에 남기며, 변경 이력에 나오는 과거 출력 경로는 당시 기록이다. 다시 개발하거나 빌드할 때 각 환경에서 `npm ci`로 의존성을 설치한다.
 
 ## 코드 구조와 서식
 
@@ -47,18 +47,18 @@ npm run make
 node scripts/audit-package.cjs
 ```
 
-설치 파일은 `out\make\squirrel.windows\x64\YTMusicPlayer-0.2.10-Setup.exe`에 생성된다. 버전을 변경하면 출력 이름도 변경된다. 개발 실행은 `npm start`다. 실행 화면 검사는 `npm run smoke`, `npm run smoke:startup`, `npm run smoke:pip`, `npm run smoke:shortcuts`다. `npm run smoke:chrome`은 제목 표시줄의 네 버튼, 모달 소유 관계·분류 탭·화면 배율·창 동작·키보드 탐색과 IPC 경계를 검사한다. 검사는 별도 임시 프로필과 로컬 미디어를 사용한다.
+설치 파일은 `out\make\squirrel.windows\x64\YTMusicPlayer-0.2.11-Setup.exe`에 생성된다. 버전을 변경하면 출력 이름도 변경된다. 개발 실행은 `npm start`다. 실행 화면 검사는 `npm run smoke`, `npm run smoke:startup`, `npm run smoke:pip`, `npm run smoke:shortcuts`다. `npm run smoke:chrome`은 제목 표시줄의 네 버튼, 모달 소유 관계·분류 탭·화면 배율·창 동작·키보드 탐색과 IPC 경계를 검사한다. 검사는 별도 임시 프로필과 로컬 미디어를 사용한다.
 
 `npm run make`는 Windows x64용 7-Zip 선택 오류를 준비 스크립트로 처리하고 한글 경로의 네이티브 설치 도구 오류를 피하기 위해 Windows TEMP의 영문 경로에서 빌드한 다음 out으로 복사한다. TEMP에도 비ASCII 문자가 있으면 영문 TEMP 경로를 지정한다. 의존성 소스는 수정하지 않는다.
 
 실행 중인 이전 테스트 앱의 출력 폴더를 보존하려면 별도 출력 이름을 지정한다.
 
 ```powershell
-npm run make -- out-0.2.10
-node scripts/audit-package.cjs 'out-0.2.10/YT Music Player-win32-x64'
+npm run make -- out-0.2.11
+node scripts/audit-package.cjs 'out-0.2.11/YT Music Player-win32-x64'
 ```
 
-이번 최적화 테스트 빌드는 `out-0.2.10`에서 제공한다. 폴더 안의 `YT Music Player-win32-x64\PersonalYTMusic.exe`를 실행하며, 같은 폴더의 런타임 파일도 함께 유지한다. Setup은 `make\squirrel.windows\x64\YTMusicPlayer-0.2.10-Setup.exe`다. 기존 앱을 완전히 종료한 뒤 실행해야 새 버전으로 열린다.
+이번 최적화 테스트 빌드는 `out-0.2.11`에서 제공한다. 폴더 안의 `YT Music Player-win32-x64\PersonalYTMusic.exe`를 실행하며, 같은 폴더의 런타임 파일도 함께 유지한다. Setup은 `make\squirrel.windows\x64\YTMusicPlayer-0.2.11-Setup.exe`다. 기존 앱을 완전히 종료한 뒤 실행해야 새 버전으로 열린다.
 
 WSL 터미널 수명과 분리해 빌드해야 하면 Windows에서 `node scripts/build-windows-job.cjs`를 사용할 수 있다. 빌드 결과와 로그는 `artifacts/build-<version>`에 생성된다. `.cache`, `node_modules`, `dist`, `out`, `artifacts`는 다시 생성되는 폴더다.
 
@@ -122,6 +122,8 @@ Windows에서 `npm run smoke:shortcuts`를 실행하면 전용 테스트 창에 
 설치 파일을 적용하기 전에 실행 중인 앱을 앱 종료 메뉴로 종료한다. 표준 Setup은 기존 프로필을 삭제하지 않는다. 세션 파티션은 `persist:youtube-music`, 표시 이름은 `YT Music Player`이며 기존 로그인·설정을 이어 쓰도록 프로필은 `%APPDATA%\Personal YT Music`을 계속 사용한다. 내부 Squirrel 패키지·실행 파일 식별자도 업데이트 호환성을 위해 유지한다. 제거는 Windows 설정의 설치된 앱에서 수행하며 프로필은 자동 삭제하지 않는다.
 
 ## 변경·검증 요약
+
+2026-12-22 / 0.2.11 바로가기 줄: 제목 표시줄 아래에 한국 TOP 100·아이돌·힙합·내 취향 믹스·추천 버튼과 검색창(Ctrl+F)을 추가했다.
 
 2026-11-03 / 0.2.10 용량·로딩 최적화: Windows 배포 언어 리소스를 한국어·영어로 제한하고 서비스 탐색을 제목 표시줄·단축키 초기화와 병렬로 진행한다. 화면 표시는 로컬 준비가 끝난 뒤 유지하며 조기 유휴 알림의 PiP 준비를 보류한다. 실행·설치 파일은 `out-0.2.10`에 제공한다. 단위·번들 49개와 Windows 병렬 로딩 4개·언어 런타임 3개·트레이 복구 7개·시작 설정 7개·PiP 16개·메인/모달 13개 검사를 통과했다. 0.2.9의 순차 시작도 같은 제어 지연 조건으로 확인했으며, 로컬 응답의 순서 검증은 실계정 실행 시간 배수와 구분한다.
 

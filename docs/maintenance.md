@@ -180,4 +180,4 @@ Windows 자동 실행은 현재 사용자와 `APP_USER_MODEL_ID` 이름의 항�
 
 ## 산출물 정리
 
-최신 `out-0.2.10`의 실행 폴더 전체와 Setup.exe를 보관한다. 앱 실행에 필요한 DLL·pak·라이선스 파일은 실행 폴더와 함께 유지한다. 별도로 배포 피드를 운영하지 않는 현재 프로젝트에서는 재생성 가능한 외부 `.nupkg`·`RELEASES`·`make-results`와 이전 버전 출력을 제거했다. 검사·빌드 기록은 `artifacts/optimization-build`·`artifacts/release`, 정리 결과는 `artifacts/cleanup`에 보관한다. 실행 중인 경로와 자동 실행 등록 경로는 삭제 전에 확인하며 설치 폴더·프로필·시작 앱 등록은 수정하지 않는다.
+최신 `out-0.2.11`의 실행 폴더 전체와 Setup.exe를 보관한다. 앱 실행에 필요한 DLL·pak·라이선스 파일은 실행 폴더와 함께 유지한다. 별도로 배포 피드를 운영하지 않는 현재 프로젝트에서는 재생성 가능한 외부 `.nupkg`·`RELEASES`·`make-results`와 이전 버전 출력을 제거했다. 검사·빌드 기록은 `artifacts/optimization-build`·`artifacts/release`, 정리 결과는 `artifacts/cleanup`에 보관한다. 실행 중인 경로와 자동 실행 등록 경로는 삭제 전에 확인하며 설치 폴더·프로필·시작 앱 등록은 수정하지 않는다.
