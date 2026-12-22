@@ -100,8 +100,8 @@ app
           ),
           ['home', 'reload', 'settings', 'pip'],
         );
-        assert.equal(serviceView.getBounds().y, 32);
-        assert.equal(chromeView.getBounds().height, 32);
+        assert.equal(serviceView.getBounds().y, 76);
+        assert.equal(chromeView.getBounds().height, 76);
         assert.equal(
           await local(
             'getComputedStyle(document.getElementById("titlebar")).getPropertyValue("app-region")',
@@ -155,6 +155,64 @@ app
         assert.equal(chrome.id, id);
         assert.equal(await local('typeof require'), 'undefined');
         assert.equal(await page('typeof require'), 'undefined');
+      },
+    );
+    await check(
+      'shortcuts and search use in-page navigation, falling back to a page load',
+      async () => {
+        await page(
+          "window.kept=true;document.querySelector('ytmusic-app').addEventListener('yt-navigate',e=>{const q=e.detail.endpoint.searchEndpoint?.query;if(q)history.pushState({},'','/search?q='+encodeURIComponent(q))});true",
+        );
+        await click('[data-shortcut="billboard"]');
+        await until(
+          () => local("document.querySelector('[aria-current]')?.dataset.shortcut==='billboard'"),
+          'active shortcut',
+        );
+        assert.equal(await page('window.kept'), true);
+        service.focus();
+        keys(service, 'F', ['control']);
+        await until(() => local("document.activeElement.id==='search'"), 'search focus');
+        await chrome.insertText('아이유 & 밤편지');
+        keys(chrome, 'A', ['control']);
+        await until(
+          () =>
+            local(
+              "(()=>{const s=document.getElementById('search');return s.selectionEnd-s.selectionStart===s.value.length})()",
+            ),
+          'select all stays in the search box',
+        );
+        keys(chrome, 'Enter');
+        await until(
+          () => new URL(service.getURL()).searchParams.get('q') === '아이유 & 밤편지',
+          'search page',
+        );
+        assert.equal(await page('window.kept'), true);
+        for (const width of [640, 1200]) {
+          win.setSize(width, 800);
+          await until(() => local(`innerWidth===${win.getContentSize()[0]}`), 'bar width');
+          assert.equal(
+            await local(
+              "[...document.querySelectorAll('#shortcuts-bar>*')].every(e=>{const r=e.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight})",
+            ),
+            true,
+          );
+          await local(
+            'new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))',
+          );
+          fs.writeFileSync(
+            path.join(output, `shortcuts-${width}.png`),
+            (await chrome.capturePage()).toPNG(),
+          );
+        }
+        // The fixture ignores playlist endpoints and vetoes unloading, like a playing site.
+        await page('window.onbeforeunload=event=>{event.returnValue=false;return false};true');
+        await click('[data-shortcut="mix"]');
+        await until(
+          () => new URL(service.getURL()).pathname === '/playlist' && !service.isLoading(),
+          'fallback load',
+        );
+        assert.equal(await page('window.kept'), undefined);
+        await until(() => desktop.playback.state.available, 'media after fallback');
       },
     );
     await check(
@@ -350,8 +408,8 @@ app
       await openSettings();
       keys(desktop.settings.win.webContents, 'F11');
       await until(() => !desktop.settings.win && win.isFullScreen(), 'modal fullscreen action');
-      assert.equal(serviceView.getBounds().y, 32);
-      assert.equal(chromeView.getBounds().height, 32);
+      assert.equal(serviceView.getBounds().y, 76);
+      assert.equal(chromeView.getBounds().height, 76);
       assert.equal(
         await local('getComputedStyle(document.getElementById("titlebar")).display'),
         'flex',
@@ -391,7 +449,7 @@ app
         keys(rogue.webContents, '=', ['control']);
         await delay(100);
         assert.equal(service.getZoomLevel(), zoom);
-        assert.equal(chromeView.getBounds().height, 32);
+        assert.equal(chromeView.getBounds().height, 76);
       } finally {
         rogue.destroy();
       }
