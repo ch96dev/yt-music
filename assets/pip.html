@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src https://*.ytimg.com https://*.googleusercontent.com https://*.ggpht.com; script-src 'none'; connect-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' https://*.ytimg.com https://*.googleusercontent.com https://*.ggpht.com; script-src 'none'; connect-src 'none'; media-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <title>YT Music Player — PiP</title>
     <link rel="stylesheet" href="pip.css" />
@@ -13,7 +13,7 @@
   <body>
     <header>
       <span class="brand">
-        ♫
+        <img src="app.png" width="18" height="18" alt="" draggable="false" />
         <span>YT MUSIC PLAYER</span>
         <small>PiP</small>
       </span>
